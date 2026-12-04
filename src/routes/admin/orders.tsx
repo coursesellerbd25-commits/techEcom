@@ -1,0 +1,732 @@
+
+import { createFileRoute } from "@tanstack/react-router";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Search,
+  RefreshCw,
+  Package,
+  ChevronDown,
+  ChevronUp,
+  Loader2,
+  AlertTriangle,
+  ShoppingBag,
+  MapPin,
+  Phone,
+  Mail,
+  CreditCard,
+} from "lucide-react";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+
+export const Route = createFileRoute("/admin/orders")({
+  component: AdminOrders,
+});
+
+type OrderStatus =
+  | "pending"
+  | "confirmed"
+  | "processing"
+  | "shipped"
+  | "delivered"
+  | "cancelled";
+
+type PaymentStatus =
+  | "pending"
+  | "awaiting_verification"
+  | "paid"
+  | "failed"
+  | "refunded";
+
+type Order = {
+  id: string;
+  order_number: string;
+  customer_name: string;
+  customer_phone: string;
+  customer_email: string | null;
+  division: string;
+  district: string;
+  area: string | null;
+  address: string;
+  notes: string | null;
+  subtotal: number;
+  delivery_fee: number;
+  discount_amount: number;
+  total: number;
+  coupon_code: string | null;
+  delivery_zone: string;
+  payment_method: string;
+  payment_status: PaymentStatus;
+  bkash_trx_id: string | null;
+  status: OrderStatus;
+  tracking_info: string | null;
+  internal_notes: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+type OrderItem = {
+  id: string;
+  order_id: string;
+  product_id: string | null;
+  product_name: string;
+  product_model: string | null;
+  image_url: string | null;
+  unit_price: number;
+  quantity: number;
+  line_total: number;
+  variant_info: unknown;
+};
+
+const STATUS_OPTIONS: { value: OrderStatus; label: string }[] = [
+  { value: "pending", label: "Pending" },
+  { value: "confirmed", label: "Confirmed" },
+  { value: "processing", label: "Processing" },
+  { value: "shipped", label: "Shipped" },
+  { value: "delivered", label: "Delivered" },
+  { value: "cancelled", label: "Cancelled" },
+];
+
+const PAYMENT_OPTIONS: { value: PaymentStatus; label: string }[] = [
+  { value: "pending", label: "Pending" },
+  { value: "awaiting_verification", label: "Awaiting verification" },
+  { value: "paid", label: "Paid" },
+  { value: "failed", label: "Failed" },
+  { value: "refunded", label: "Refunded" },
+];
+
+const STATUS_STYLE: Record<string, string> = {
+  pending: "bg-amber-100 text-amber-800",
+  confirmed: "bg-blue-100 text-blue-800",
+  processing: "bg-indigo-100 text-indigo-800",
+  shipped: "bg-cyan-100 text-cyan-800",
+  delivered: "bg-green-100 text-green-800",
+  cancelled: "bg-red-100 text-red-800",
+};
+
+const PAYMENT_STYLE: Record<string, string> = {
+  pending: "bg-amber-100 text-amber-800",
+  awaiting_verification: "bg-blue-100 text-blue-800",
+  paid: "bg-green-100 text-green-800",
+  failed: "bg-red-100 text-red-800",
+  refunded: "bg-purple-100 text-purple-800",
+};
+
+function formatCurrency(value: number) {
+  return new Intl.NumberFormat("en-BD", {
+    style: "currency",
+    currency: "BDT",
+    maximumFractionDigits: 0,
+  }).format(value);
+}
+
+function formatDate(value: string) {
+  return new Date(value).toLocaleString("en-BD", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+}
+
+function AdminOrders() {
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [expandedOrder, setExpandedOrder] = useState<string | null>(null);
+
+  const [orderItems, setOrderItems] = useState<Record<string, OrderItem[]>>(
+    {}
+  );
+  const [loadingItems, setLoadingItems] = useState<string | null>(null);
+  const [updating, setUpdating] = useState<string | null>(null);
+
+  const loadOrders = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+
+    try {
+      const { data, error: queryError } = await supabase
+        .from("orders")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(1000);
+
+      if (queryError) throw queryError;
+
+      setOrders((data ?? []) as Order[]);
+    } catch (err) {
+      console.error("Orders loading failed:", err);
+      setError(
+        err instanceof Error ? err.message : "Failed to load orders."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadOrders();
+  }, [loadOrders]);
+
+  const filteredOrders = useMemo(() => {
+    const term = search.trim().toLowerCase();
+
+    return orders.filter((order) => {
+      const matchesSearch =
+        !term ||
+        order.order_number.toLowerCase().includes(term) ||
+        order.customer_name.toLowerCase().includes(term) ||
+        order.customer_phone.includes(term) ||
+        (order.customer_email ?? "").toLowerCase().includes(term);
+
+      const matchesStatus =
+        statusFilter === "all" || order.status === statusFilter;
+
+      return matchesSearch && matchesStatus;
+    });
+  }, [orders, search, statusFilter]);
+
+  async function toggleOrder(orderId: string) {
+    if (expandedOrder === orderId) {
+      setExpandedOrder(null);
+      return;
+    }
+
+    setExpandedOrder(orderId);
+
+    if (orderItems[orderId]) return;
+
+    setLoadingItems(orderId);
+
+    try {
+      const { data, error } = await supabase
+        .from("order_items")
+        .select("*")
+        .eq("order_id", orderId);
+
+      if (error) throw error;
+
+      setOrderItems((previous) => ({
+        ...previous,
+        [orderId]: (data ?? []) as OrderItem[],
+      }));
+    } catch (err) {
+      console.error("Order items loading failed:", err);
+      toast.error("Could not load order items.");
+    } finally {
+      setLoadingItems(null);
+    }
+  }
+
+  async function updateOrder(
+    orderId: string,
+    field: "status" | "payment_status",
+    value: OrderStatus | PaymentStatus
+  ) {
+    const previousOrder = orders.find((order) => order.id === orderId);
+
+    if (!previousOrder || previousOrder[field] === value) return;
+
+    setUpdating(orderId);
+
+    try {
+      const { data, error } = await supabase
+        .from("orders")
+        .update({
+          [field]: value,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", orderId)
+        .select("*")
+        .single();
+
+      if (error) throw error;
+
+      setOrders((previous) =>
+        previous.map((order) =>
+          order.id === orderId ? (data as Order) : order
+        )
+      );
+
+      toast.success(
+        field === "status"
+          ? "Order status updated."
+          : "Payment status updated."
+      );
+    } catch (err) {
+      console.error("Order update failed:", err);
+      toast.error(
+        err instanceof Error ? err.message : "Could not update order."
+      );
+    } finally {
+      setUpdating(null);
+    }
+  }
+
+  const summary = [
+    {
+      label: "Total orders",
+      value: orders.length,
+      color: "text-blue-600",
+      bg: "bg-blue-50",
+      icon: ShoppingBag,
+    },
+    {
+      label: "Pending",
+      value: orders.filter((o) => o.status === "pending").length,
+      color: "text-amber-600",
+      bg: "bg-amber-50",
+      icon: RefreshCw,
+    },
+    {
+      label: "Delivered",
+      value: orders.filter((o) => o.status === "delivered").length,
+      color: "text-green-600",
+      bg: "bg-green-50",
+      icon: Package,
+    },
+    {
+      label: "Cancelled",
+      value: orders.filter((o) => o.status === "cancelled").length,
+      color: "text-red-600",
+      bg: "bg-red-50",
+      icon: AlertTriangle,
+    },
+  ];
+
+  if (loading) {
+    return (
+      <div className="grid min-h-[70vh] place-items-center">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="grid min-h-[70vh] place-items-center p-5">
+        <div className="max-w-md text-center">
+          <AlertTriangle className="mx-auto h-10 w-10 text-red-500" />
+          <h2 className="mt-3 font-semibold">Could not load orders</h2>
+          <p className="mt-2 break-words text-sm text-gray-500">
+            {error}
+          </p>
+          <button
+            onClick={() => void loadOrders()}
+            className="mt-5 rounded-lg bg-primary px-5 py-2.5 text-sm text-white"
+          >
+            Try again
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <main className="min-h-screen bg-gray-50 p-4 sm:p-6 lg:p-8">
+      {/* Heading */}
+      <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-[#003135]">
+            Order Management
+          </h1>
+          <p className="mt-1 text-sm text-gray-500">
+            Manage customer orders, deliveries and payments.
+          </p>
+        </div>
+
+        <button
+          onClick={() => void loadOrders()}
+          className="flex items-center gap-2 rounded-lg border bg-white px-4 py-2 text-sm font-medium hover:bg-gray-50"
+        >
+          <RefreshCw className="h-4 w-4" />
+          Refresh
+        </button>
+      </div>
+
+      {/* Summary cards */}
+      <div className="mb-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {summary.map((item) => (
+          <div
+            key={item.label}
+            className="rounded-xl border bg-white p-5 shadow-sm"
+          >
+            <div className="flex items-center justify-between">
+              <p className="text-sm text-gray-500">{item.label}</p>
+              <div className={`rounded-lg p-3 ${item.bg}`}>
+                <item.icon className={`h-5 w-5 ${item.color}`} />
+              </div>
+            </div>
+            <p className="mt-4 text-2xl font-bold text-[#003135]">
+              {item.value.toLocaleString("en-BD")}
+            </p>
+          </div>
+        ))}
+      </div>
+
+      {/* Search and filters */}
+      <div className="mb-5 flex flex-col gap-3 rounded-xl border bg-white p-4 sm:flex-row">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search order number, customer, phone..."
+            className="w-full rounded-lg border bg-white py-2.5 pl-10 pr-4 text-sm outline-none focus:ring-2 focus:ring-primary/30"
+          />
+        </div>
+
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          className="rounded-lg border bg-white px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-primary/30"
+        >
+          <option value="all">All statuses</option>
+          {STATUS_OPTIONS.map((status) => (
+            <option key={status.value} value={status.value}>
+              {status.label}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {/* Orders table */}
+      <section className="overflow-hidden rounded-xl border bg-white shadow-sm">
+        <div className="flex items-center justify-between border-b px-5 py-4">
+          <div>
+            <h2 className="font-semibold text-[#003135]">
+              All Orders
+            </h2>
+            <p className="mt-1 text-xs text-gray-500">
+              Showing {filteredOrders.length} of {orders.length} orders
+            </p>
+          </div>
+        </div>
+
+        {filteredOrders.length === 0 ? (
+          <div className="p-12 text-center">
+            <ShoppingBag className="mx-auto h-10 w-10 text-gray-300" />
+            <p className="mt-3 font-medium text-gray-600">
+              No orders found
+            </p>
+            <p className="mt-1 text-sm text-gray-400">
+              Try changing your search or filter.
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[850px] text-left text-sm">
+              <thead className="bg-gray-50 text-gray-500">
+                <tr>
+                  <th className="w-10 px-4 py-3"></th>
+                  <th className="px-4 py-3 font-medium">Order</th>
+                  <th className="px-4 py-3 font-medium">Customer</th>
+                  <th className="px-4 py-3 font-medium">Date</th>
+                  <th className="px-4 py-3 font-medium">Total</th>
+                  <th className="px-4 py-3 font-medium">Payment</th>
+                  <th className="px-4 py-3 font-medium">Order status</th>
+                </tr>
+              </thead>
+
+              <tbody className="divide-y">
+                {filteredOrders.map((order) => (
+                  <OrderTableRow
+                    key={order.id}
+                    order={order}
+                    expanded={expandedOrder === order.id}
+                    items={orderItems[order.id] ?? []}
+                    loadingItems={loadingItems === order.id}
+                    updating={updating === order.id}
+                    onToggle={() => void toggleOrder(order.id)}
+                    onUpdate={updateOrder}
+                  />
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </main>
+  );
+}
+
+function OrderTableRow({
+  order,
+  expanded,
+  items,
+  loadingItems,
+  updating,
+  onToggle,
+  onUpdate,
+}: {
+  order: Order;
+  expanded: boolean;
+  items: OrderItem[];
+  loadingItems: boolean;
+  updating: boolean;
+  onToggle: () => void;
+  onUpdate: (
+    id: string,
+    field: "status" | "payment_status",
+    value: OrderStatus | PaymentStatus
+  ) => Promise<void>;
+}) {
+  return (
+    <>
+      <tr className="hover:bg-gray-50">
+        <td className="px-4 py-4">
+          <button
+            onClick={onToggle}
+            aria-label={expanded ? "Collapse order" : "Expand order"}
+            className="rounded p-1 hover:bg-gray-100"
+          >
+            {expanded ? (
+              <ChevronUp className="h-4 w-4" />
+            ) : (
+              <ChevronDown className="h-4 w-4" />
+            )}
+          </button>
+        </td>
+
+        <td className="px-4 py-4 font-semibold text-[#003135]">
+          {order.order_number}
+        </td>
+
+        <td className="px-4 py-4">
+          <p className="font-medium">{order.customer_name}</p>
+          <p className="mt-1 text-xs text-gray-500">
+            {order.customer_phone}
+          </p>
+        </td>
+
+        <td className="px-4 py-4 text-gray-500">
+          {formatDate(order.created_at)}
+        </td>
+
+        <td className="px-4 py-4 font-semibold">
+          {formatCurrency(Number(order.total))}
+        </td>
+
+        <td className="px-4 py-4">
+          <select
+            value={order.payment_status}
+            disabled={updating}
+            onChange={(e) =>
+              void onUpdate(
+                order.id,
+                "payment_status",
+                e.target.value as PaymentStatus
+              )
+            }
+            className={`max-w-[175px] rounded-full border-0 px-3 py-1.5 text-xs font-medium outline-none disabled:opacity-50 ${
+              PAYMENT_STYLE[order.payment_status] ?? "bg-gray-100"
+            }`}
+          >
+            {PAYMENT_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </td>
+
+        <td className="px-4 py-4">
+          <select
+            value={order.status}
+            disabled={updating}
+            onChange={(e) =>
+              void onUpdate(
+                order.id,
+                "status",
+                e.target.value as OrderStatus
+              )
+            }
+            className={`max-w-[140px] rounded-full border-0 px-3 py-1.5 text-xs font-medium outline-none disabled:opacity-50 ${
+              STATUS_STYLE[order.status] ?? "bg-gray-100"
+            }`}
+          >
+            {STATUS_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </td>
+      </tr>
+
+      {expanded && (
+        <tr>
+          <td colSpan={7} className="bg-gray-50 px-5 py-6">
+            <div className="grid gap-6 lg:grid-cols-2">
+              {/* Customer details */}
+              <div className="rounded-lg border bg-white p-5">
+                <h3 className="mb-4 flex items-center gap-2 font-semibold">
+                  <ShoppingBag className="h-4 w-4" />
+                  Customer & Delivery Details
+                </h3>
+
+                <div className="grid gap-3 text-sm">
+                  <p>
+                    <strong>Name:</strong> {order.customer_name}
+                  </p>
+
+                  <p className="flex items-center gap-2">
+                    <Phone className="h-4 w-4 text-gray-400" />
+                    {order.customer_phone}
+                  </p>
+
+                  {order.customer_email && (
+                    <p className="flex items-center gap-2">
+                      <Mail className="h-4 w-4 text-gray-400" />
+                      {order.customer_email}
+                    </p>
+                  )}
+
+                  <div className="flex items-start gap-2">
+                    <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-gray-400" />
+                    <p>
+                      {order.address}, {order.area ? `${order.area}, ` : ""}
+                      {order.district}, {order.division}
+                    </p>
+                  </div>
+
+                  {order.notes && (
+                    <p>
+                      <strong>Customer notes:</strong> {order.notes}
+                    </p>
+                  )}
+
+                  <p>
+                    <strong>Delivery zone:</strong> {order.delivery_zone}
+                  </p>
+
+                  <p>
+                    <strong>Payment method:</strong>{" "}
+                    {order.payment_method.toUpperCase()}
+                  </p>
+
+                  {order.bkash_trx_id && (
+                    <p>
+                      <strong>Transaction ID:</strong> {order.bkash_trx_id}
+                    </p>
+                  )}
+
+                  {order.tracking_info && (
+                    <p>
+                      <strong>Tracking:</strong> {order.tracking_info}
+                    </p>
+                  )}
+
+                  {order.internal_notes && (
+                    <p>
+                      <strong>Internal notes:</strong> {order.internal_notes}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {/* Order items */}
+              <div className="rounded-lg border bg-white p-5">
+                <h3 className="mb-4 flex items-center gap-2 font-semibold">
+                  <Package className="h-4 w-4" />
+                  Purchased Products
+                </h3>
+
+                {loadingItems ? (
+                  <div className="flex items-center gap-2 py-6 text-sm text-gray-500">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Loading products...
+                  </div>
+                ) : items.length === 0 ? (
+                  <p className="py-5 text-sm text-gray-500">
+                    No order items found.
+                  </p>
+                ) : (
+                  <div className="space-y-4">
+                    {items.map((item) => (
+                      <div
+                        key={item.id}
+                        className="flex items-center gap-3 border-b pb-3 last:border-0"
+                      >
+                        {item.image_url ? (
+                          <img
+                            src={item.image_url}
+                            alt={item.product_name}
+                            className="h-14 w-14 rounded-lg border object-cover"
+                          />
+                        ) : (
+                          <div className="grid h-14 w-14 place-items-center rounded-lg bg-gray-100">
+                            <Package className="h-6 w-6 text-gray-400" />
+                          </div>
+                        )}
+
+                        <div className="min-w-0 flex-1">
+                          <p className="font-medium">
+                            {item.product_name}
+                          </p>
+                          {item.product_model && (
+                            <p className="text-xs text-gray-500">
+                              {item.product_model}
+                            </p>
+                          )}
+                          <p className="mt-1 text-xs text-gray-500">
+                            {formatCurrency(Number(item.unit_price))} ×{" "}
+                            {item.quantity}
+                          </p>
+                        </div>
+
+                        <p className="shrink-0 font-semibold">
+                          {formatCurrency(Number(item.line_total))}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="mt-4 space-y-2 border-t pt-4 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-gray-500">Subtotal</span>
+                    <span>{formatCurrency(Number(order.subtotal))}</span>
+                  </div>
+
+                  <div className="flex justify-between">
+                    <span className="text-gray-500">Delivery fee</span>
+                    <span>{formatCurrency(Number(order.delivery_fee))}</span>
+                  </div>
+
+                  <div className="flex justify-between">
+                    <span className="text-gray-500">Discount</span>
+                    <span>
+                      -{formatCurrency(Number(order.discount_amount))}
+                    </span>
+                  </div>
+
+                  {order.coupon_code && (
+                    <p className="text-xs text-gray-500">
+                      Coupon: {order.coupon_code}
+                    </p>
+                  )}
+
+                  <div className="flex justify-between border-t pt-3 text-base font-bold">
+                    <span>Total</span>
+                    <span className="text-primary">
+                      {formatCurrency(Number(order.total))}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <p className="mt-4 text-xs text-gray-400">
+              Order ID: {order.id}
+              {" · "}
+              Last updated: {formatDate(order.updated_at)}
+            </p>
+          </td>
+        </tr>
+      )}
+    </>
+  );
+}
