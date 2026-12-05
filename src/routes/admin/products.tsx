@@ -1,6 +1,7 @@
 
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import type { FormEvent } from "react";
 import {
   Plus,
   Search,
@@ -15,9 +16,14 @@ import {
   Star,
   Tag,
   Save,
+  Menu,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+
+import AdminHeader from "@/components/admin/AdminHeader";
+import AdminStats from "@/components/admin/AdminStats";
+import AdminSidebar from "@/components/admin/AdminSidebar";
 
 export const Route = createFileRoute("/admin/products")({
   component: AdminProducts,
@@ -45,7 +51,11 @@ type Product = {
   review_count: number;
   sold_count: number;
   created_at: string;
-  product_images: { id: string; url: string; sort_order: number }[];
+  product_images: {
+    id: string;
+    url: string;
+    sort_order: number;
+  }[];
 };
 
 type Category = {
@@ -99,7 +109,7 @@ const EMPTY_FORM: ProductForm = {
 };
 
 function formatCurrency(value: number) {
-  return new Intl.NumberFormat("en-BD", {
+  return new Intl.NumberFormat("bn-BD", {
     style: "currency",
     currency: "BDT",
     maximumFractionDigits: 0,
@@ -129,8 +139,13 @@ function AdminProducts() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [form, setForm] = useState<ProductForm>(EMPTY_FORM);
+
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [updatingStatus, setUpdatingStatus] = useState<string | null>(null);
+
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -170,8 +185,11 @@ function AdminProducts() {
       setBrands(brandsRes.data ?? []);
     } catch (err) {
       console.error("Products loading failed:", err);
+
       setError(
-        err instanceof Error ? err.message : "Could not load products."
+        err instanceof Error
+          ? err.message
+          : "পণ্যের তথ্য লোড করা যায়নি।"
       );
     } finally {
       setLoading(false);
@@ -207,36 +225,46 @@ function AdminProducts() {
     });
   }, [products, search, categoryFilter, statusFilter]);
 
-  const summary = [
-    {
-      label: "Total products",
-      value: products.length,
-      color: "text-blue-600",
-      bg: "bg-blue-50",
-      icon: Package,
-    },
-    {
-      label: "Active products",
-      value: products.filter((p) => p.is_active).length,
-      color: "text-green-600",
-      bg: "bg-green-50",
-      icon: Tag,
-    },
-    {
-      label: "Low stock",
-      value: products.filter(
-        (p) => p.stock_qty <= p.low_stock_threshold
+  const summary = useMemo(
+    () => ({
+      total: products.length,
+      active: products.filter((product) => product.is_active).length,
+      lowStock: products.filter(
+        (product) => product.stock_qty <= product.low_stock_threshold
       ).length,
-      color: "text-amber-600",
-      bg: "bg-amber-50",
-      icon: AlertTriangle,
+      featured: products.filter((product) => product.is_featured).length,
+    }),
+    [products]
+  );
+
+  const statCards = [
+    {
+      title: "মোট পণ্য",
+      value: summary.total,
+      icon: Package,
+      iconColor: "text-blue-600",
+      iconBackground: "bg-blue-50",
     },
     {
-      label: "Featured",
-      value: products.filter((p) => p.is_featured).length,
-      color: "text-purple-600",
-      bg: "bg-purple-50",
+      title: "সক্রিয় পণ্য",
+      value: summary.active,
+      icon: Tag,
+      iconColor: "text-green-600",
+      iconBackground: "bg-green-50",
+    },
+    {
+      title: "স্বল্প মজুত",
+      value: summary.lowStock,
+      icon: AlertTriangle,
+      iconColor: "text-amber-600",
+      iconBackground: "bg-amber-50",
+    },
+    {
+      title: "বিশেষ পণ্য",
+      value: summary.featured,
       icon: Star,
+      iconColor: "text-purple-600",
+      iconBackground: "bg-purple-50",
     },
   ];
 
@@ -262,14 +290,16 @@ function AdminProducts() {
       short_desc_bn: product.short_desc_bn ?? "",
       description_bn: product.description_bn ?? "",
       price: String(product.price),
-      original_price: product.original_price
-        ? String(product.original_price)
-        : "",
+      original_price:
+        product.original_price !== null
+          ? String(product.original_price)
+          : "",
       stock_qty: String(product.stock_qty),
       low_stock_threshold: String(product.low_stock_threshold),
-      warranty_months: product.warranty_months
-        ? String(product.warranty_months)
-        : "",
+      warranty_months:
+        product.warranty_months !== null
+          ? String(product.warranty_months)
+          : "",
       image_url: firstImage?.url ?? "",
       specs: JSON.stringify(product.specs ?? [], null, 2),
       is_active: product.is_active,
@@ -290,11 +320,11 @@ function AdminProducts() {
     }));
   }
 
-  async function saveProduct(e: React.FormEvent<HTMLFormElement>) {
+  async function saveProduct(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
 
     if (!form.name_bn.trim() || !form.slug.trim()) {
-      toast.error("Product name and slug are required.");
+      toast.error("পণ্যের নাম এবং স্লাগ আবশ্যক।");
       return;
     }
 
@@ -320,12 +350,12 @@ function AdminProducts() {
       (warranty !== null &&
         (!Number.isInteger(warranty) || warranty < 0))
     ) {
-      toast.error("Please enter valid price, stock and warranty values.");
+      toast.error("মূল্য, মজুত এবং ওয়ারেন্টির সঠিক তথ্য দিন।");
       return;
     }
 
     if (originalPrice !== null && originalPrice < price) {
-      toast.error("Original price should not be lower than selling price.");
+      toast.error("মূল মূল্য বিক্রয়মূল্যের চেয়ে কম হতে পারবে না।");
       return;
     }
 
@@ -333,23 +363,25 @@ function AdminProducts() {
 
     try {
       parsedSpecs = JSON.parse(form.specs);
+
       if (!Array.isArray(parsedSpecs)) {
-        toast.error("Specifications must be a JSON array.");
+        toast.error("পণ্যের বৈশিষ্ট্যগুলো JSON Array আকারে দিতে হবে।");
         return;
       }
     } catch {
-      toast.error("Specifications contain invalid JSON.");
+      toast.error("পণ্যের বৈশিষ্ট্যের JSON সঠিক নয়।");
       return;
     }
 
     if (form.image_url.trim()) {
       try {
         const url = new URL(form.image_url.trim());
+
         if (url.protocol !== "https:" && url.protocol !== "http:") {
           throw new Error();
         }
       } catch {
-        toast.error("Please enter a valid image URL.");
+        toast.error("সঠিক ছবির URL দিন।");
         return;
       }
     }
@@ -394,14 +426,15 @@ function AdminProducts() {
           .single();
 
         if (error) throw error;
+
         productId = data.id;
       }
 
       if (!productId) {
-        throw new Error("Could not identify the saved product.");
+        throw new Error("সংরক্ষিত পণ্যের আইডি পাওয়া যায়নি।");
       }
 
-      // Replace the product's primary image URL.
+      // পণ্যের আগের প্রধান ছবিটি পরিবর্তন করা হচ্ছে।
       const { error: deleteImageError } = await supabase
         .from("product_images")
         .delete()
@@ -424,16 +457,19 @@ function AdminProducts() {
 
       toast.success(
         editingProduct
-          ? "Product updated successfully."
-          : "Product created successfully."
+          ? "পণ্যের তথ্য সফলভাবে আপডেট হয়েছে।"
+          : "নতুন পণ্য সফলভাবে যুক্ত হয়েছে।"
       );
 
       setModalOpen(false);
       await loadData();
     } catch (err) {
       console.error("Product save failed:", err);
+
       toast.error(
-        err instanceof Error ? err.message : "Could not save product."
+        err instanceof Error
+          ? err.message
+          : "পণ্যের তথ্য সংরক্ষণ করা যায়নি।"
       );
     } finally {
       setSaving(false);
@@ -442,7 +478,7 @@ function AdminProducts() {
 
   async function deleteProduct(product: Product) {
     const confirmed = window.confirm(
-      `Delete "${product.name_bn}"? This action cannot be undone.`
+      `"${product.name_bn}" পণ্যটি মুছে ফেলতে চান? এই কাজটি ফিরিয়ে নেওয়া যাবে না।`
     );
 
     if (!confirmed) return;
@@ -457,12 +493,15 @@ function AdminProducts() {
 
       if (error) throw error;
 
-      toast.success("Product deleted successfully.");
+      toast.success("পণ্যটি সফলভাবে মুছে ফেলা হয়েছে।");
       await loadData();
     } catch (err) {
       console.error("Product deletion failed:", err);
+
       toast.error(
-        err instanceof Error ? err.message : "Could not delete product."
+        err instanceof Error
+          ? err.message
+          : "পণ্যটি মুছে ফেলা যায়নি।"
       );
     } finally {
       setDeleting(null);
@@ -470,6 +509,8 @@ function AdminProducts() {
   }
 
   async function toggleActive(product: Product) {
+    setUpdatingStatus(product.id);
+
     try {
       const { error } = await supabase
         .from("products")
@@ -483,387 +524,453 @@ function AdminProducts() {
 
       toast.success(
         product.is_active
-          ? "Product deactivated."
-          : "Product activated."
+          ? "পণ্যটি নিষ্ক্রিয় করা হয়েছে।"
+          : "পণ্যটি সক্রিয় করা হয়েছে।"
       );
 
       await loadData();
     } catch (err) {
       console.error("Product status update failed:", err);
-      toast.error("Could not update product status.");
+      toast.error("পণ্যের অবস্থা পরিবর্তন করা যায়নি।");
+    } finally {
+      setUpdatingStatus(null);
     }
   }
 
   function getCategoryName(id: string | null) {
-    return categories.find((category) => category.id === id)?.name_bn ?? "—";
+    return (
+      categories.find((category) => category.id === id)?.name_bn ?? "—"
+    );
   }
 
   function getBrandName(id: string | null) {
     return brands.find((brand) => brand.id === id)?.name ?? "—";
   }
 
-  if (loading) {
-    return (
-      <div className="grid min-h-[70vh] place-items-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="grid min-h-[70vh] place-items-center p-5">
-        <div className="max-w-md text-center">
-          <AlertTriangle className="mx-auto h-10 w-10 text-red-500" />
-          <h2 className="mt-3 font-semibold">Could not load products</h2>
-          <p className="mt-2 break-words text-sm text-gray-500">{error}</p>
-          <button
-            onClick={() => void loadData()}
-            className="mt-5 rounded-lg bg-primary px-5 py-2.5 text-sm text-white"
-          >
-            Try again
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <main className="min-h-screen bg-gray-50 p-4 sm:p-6 lg:p-8">
-      {/* Header */}
-      <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-[#003135]">
-            Product Management
-          </h1>
-          <p className="mt-1 text-sm text-gray-500">
-            Manage your store catalog, prices and inventory.
-          </p>
-        </div>
+    <div className="min-h-screen bg-background">
+      <AdminSidebar
+        collapsed={sidebarCollapsed}
+        onToggle={() => setSidebarCollapsed((value) => !value)}
+        mobileOpen={mobileSidebarOpen}
+        onMobileClose={() => setMobileSidebarOpen(false)}
+      />
 
-        <div className="flex gap-2">
-          <button
-            onClick={() => void loadData()}
-            className="flex items-center gap-2 rounded-lg border bg-white px-4 py-2.5 text-sm font-medium hover:bg-gray-50"
-          >
-            <RefreshCw className="h-4 w-4" />
-            Refresh
-          </button>
+      <div
+        className={`min-h-screen transition-all duration-300 ${
+          sidebarCollapsed ? "lg:pl-[76px]" : "lg:pl-64"
+        }`}
+      >
+        <div className="mx-auto w-full max-w-[1600px] space-y-6 p-4 pb-10 sm:p-6">
+          <AdminHeader
+            title="পণ্য ব্যবস্থাপনা"
+            description="পণ্যের তালিকা, মূল্য, মজুত এবং প্রদর্শনের অবস্থা পরিচালনা করুন।"
+            actions={
+              <>
+                <button
+                  type="button"
+                  onClick={() => setMobileSidebarOpen(true)}
+                  aria-label="মেনু খুলুন"
+                  className="rounded-lg border bg-background p-2.5 hover:bg-muted lg:hidden"
+                >
+                  <Menu className="h-5 w-5" />
+                </button>
 
-          <button
-            onClick={openCreateModal}
-            className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-white hover:opacity-90"
-          >
-            <Plus className="h-4 w-4" />
-            Add Product
-          </button>
-        </div>
-      </div>
+                <button
+                  type="button"
+                  onClick={() => void loadData()}
+                  disabled={loading}
+                  className="flex items-center gap-2 rounded-lg border bg-background px-3 py-2.5 text-sm font-medium transition hover:bg-muted disabled:opacity-50"
+                >
+                  <RefreshCw
+                    className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
+                  />
+                  <span className="hidden sm:inline">রিফ্রেশ</span>
+                </button>
 
-      {/* Statistics */}
-      <div className="mb-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {summary.map((item) => (
-          <div
-            key={item.label}
-            className="rounded-xl border bg-white p-5 shadow-sm"
-          >
-            <div className="flex items-center justify-between">
-              <p className="text-sm text-gray-500">{item.label}</p>
-              <div className={`rounded-lg p-3 ${item.bg}`}>
-                <item.icon className={`h-5 w-5 ${item.color}`} />
-              </div>
-            </div>
-            <p className="mt-4 text-2xl font-bold text-[#003135]">
-              {item.value.toLocaleString("en-BD")}
-            </p>
-          </div>
-        ))}
-      </div>
-
-      {/* Filters */}
-      <div className="mb-5 flex flex-col gap-3 rounded-xl border bg-white p-4 md:flex-row">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search products by name, model or slug..."
-            className="w-full rounded-lg border py-2.5 pl-10 pr-4 text-sm outline-none focus:ring-2 focus:ring-primary/30"
+                <button
+                  type="button"
+                  onClick={openCreateModal}
+                  className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition hover:opacity-90"
+                >
+                  <Plus className="h-4 w-4" />
+                  নতুন পণ্য
+                </button>
+              </>
+            }
           />
+
+          <AdminStats stats={statCards} loading={loading} />
+
+          {/* অনুসন্ধান ও ফিল্টার */}
+          <section className="flex flex-col gap-3 rounded-xl border bg-card p-4 md:flex-row">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="পণ্যের নাম, মডেল অথবা স্লাগ দিয়ে খুঁজুন..."
+                className="w-full rounded-lg border bg-background py-2.5 pl-10 pr-4 text-sm outline-none transition focus:ring-2 focus:ring-primary/30"
+              />
+            </div>
+
+            <select
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              className="rounded-lg border bg-background px-4 py-2.5 text-sm"
+            >
+              <option value="all">সব ক্যাটাগরি</option>
+
+              {categories.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.name_bn}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="rounded-lg border bg-background px-4 py-2.5 text-sm"
+            >
+              <option value="all">সব পণ্য</option>
+              <option value="active">সক্রিয়</option>
+              <option value="inactive">নিষ্ক্রিয়</option>
+              <option value="low_stock">স্বল্প মজুত</option>
+            </select>
+          </section>
+
+          {/* পণ্যের তালিকা */}
+          <section className="overflow-hidden rounded-xl border bg-card shadow-sm">
+            <div className="border-b px-5 py-4">
+              <h2 className="font-semibold">সকল পণ্য</h2>
+
+              <p className="mt-1 text-xs text-muted-foreground">
+                {filteredProducts.length.toLocaleString("bn-BD")}টি দেখানো হচ্ছে,
+                মোট {products.length.toLocaleString("bn-BD")}টি পণ্যের মধ্যে
+              </p>
+            </div>
+
+            {loading ? (
+              <div className="grid min-h-64 place-items-center">
+                <div className="text-center">
+                  <Loader2 className="mx-auto h-8 w-8 animate-spin text-primary" />
+                  <p className="mt-3 text-sm text-muted-foreground">
+                    পণ্যের তথ্য লোড হচ্ছে...
+                  </p>
+                </div>
+              </div>
+            ) : error ? (
+              <div className="grid min-h-64 place-items-center p-6">
+                <div className="max-w-md text-center">
+                  <AlertTriangle className="mx-auto h-10 w-10 text-red-500" />
+
+                  <h3 className="mt-3 font-semibold">
+                    পণ্যের তথ্য লোড করা যায়নি
+                  </h3>
+
+                  <p className="mt-2 break-words text-sm text-muted-foreground">
+                    {error}
+                  </p>
+
+                  <button
+                    type="button"
+                    onClick={() => void loadData()}
+                    className="mt-5 rounded-lg bg-primary px-5 py-2.5 text-sm text-primary-foreground"
+                  >
+                    আবার চেষ্টা করুন
+                  </button>
+                </div>
+              </div>
+            ) : filteredProducts.length === 0 ? (
+              <div className="p-12 text-center">
+                <Package className="mx-auto h-10 w-10 text-muted-foreground/40" />
+
+                <p className="mt-3 font-medium text-muted-foreground">
+                  কোনো পণ্য পাওয়া যায়নি
+                </p>
+
+                <p className="mt-1 text-sm text-muted-foreground">
+                  অন্য কোনো শব্দ দিয়ে খুঁজুন অথবা নতুন পণ্য যুক্ত করুন।
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[950px] text-left text-sm">
+                  <thead className="bg-muted/50 text-muted-foreground">
+                    <tr>
+                      <th className="px-5 py-3 font-medium">পণ্য</th>
+                      <th className="px-4 py-3 font-medium">
+                        ক্যাটাগরি / ব্র্যান্ড
+                      </th>
+                      <th className="px-4 py-3 font-medium">মূল্য</th>
+                      <th className="px-4 py-3 font-medium">মজুত</th>
+                      <th className="px-4 py-3 font-medium">অবস্থা</th>
+                      <th className="px-4 py-3 font-medium">কার্যক্রম</th>
+                    </tr>
+                  </thead>
+
+                  <tbody className="divide-y">
+                    {filteredProducts.map((product) => {
+                      const image = [...(product.product_images ?? [])].sort(
+                        (a, b) => a.sort_order - b.sort_order
+                      )[0];
+
+                      const lowStock =
+                        product.stock_qty <= product.low_stock_threshold;
+
+                      return (
+                        <tr
+                          key={product.id}
+                          className="transition hover:bg-muted/30"
+                        >
+                          <td className="px-5 py-4">
+                            <div className="flex items-center gap-3">
+                              {image?.url ? (
+                                <img
+                                  src={image.url}
+                                  alt={product.name_bn}
+                                  className="h-14 w-14 rounded-lg border object-cover"
+                                />
+                              ) : (
+                                <div className="grid h-14 w-14 place-items-center rounded-lg bg-muted">
+                                  <ImageIcon className="h-6 w-6 text-muted-foreground" />
+                                </div>
+                              )}
+
+                              <div className="max-w-[220px]">
+                                <p className="font-semibold">
+                                  {product.name_bn}
+                                </p>
+
+                                <p className="mt-1 text-xs text-muted-foreground">
+                                  {product.model || product.slug}
+                                </p>
+
+                                <div className="mt-1 flex flex-wrap gap-2">
+                                  {product.is_featured && (
+                                    <span className="text-[10px] font-medium text-purple-600">
+                                      বিশেষ পণ্য
+                                    </span>
+                                  )}
+
+                                  {product.is_best_seller && (
+                                    <span className="text-[10px] font-medium text-amber-600">
+                                      সর্বাধিক বিক্রিত
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+
+                          <td className="px-4 py-4">
+                            <p>{getCategoryName(product.category_id)}</p>
+
+                            <p className="mt-1 text-xs text-muted-foreground">
+                              {getBrandName(product.brand_id)}
+                            </p>
+                          </td>
+
+                          <td className="px-4 py-4">
+                            <p className="font-semibold">
+                              {formatCurrency(Number(product.price))}
+                            </p>
+
+                            {product.original_price !== null && (
+                              <p className="mt-1 text-xs text-muted-foreground line-through">
+                                {formatCurrency(
+                                  Number(product.original_price)
+                                )}
+                              </p>
+                            )}
+                          </td>
+
+                          <td className="px-4 py-4">
+                            <span
+                              className={`font-semibold ${
+                                lowStock
+                                  ? "text-red-600"
+                                  : "text-green-600"
+                              }`}
+                            >
+                              {product.stock_qty.toLocaleString("bn-BD")}
+                            </span>
+
+                            <p className="mt-1 text-xs text-muted-foreground">
+                              সর্বনিম্ন:{" "}
+                              {product.low_stock_threshold.toLocaleString(
+                                "bn-BD"
+                              )}
+                            </p>
+                          </td>
+
+                          <td className="px-4 py-4">
+                            <button
+                              type="button"
+                              onClick={() => void toggleActive(product)}
+                              disabled={updatingStatus === product.id}
+                              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium disabled:opacity-50 ${
+                                product.is_active
+                                  ? "bg-green-100 text-green-700"
+                                  : "bg-muted text-muted-foreground"
+                              }`}
+                            >
+                              {updatingStatus === product.id && (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                              )}
+
+                              {product.is_active ? "সক্রিয়" : "নিষ্ক্রিয়"}
+                            </button>
+                          </td>
+
+                          <td className="px-4 py-4">
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => openEditModal(product)}
+                                title="পণ্য সম্পাদনা"
+                                aria-label="পণ্য সম্পাদনা"
+                                className="rounded-lg border p-2 text-blue-600 transition hover:bg-blue-50"
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => void deleteProduct(product)}
+                                disabled={deleting === product.id}
+                                title="পণ্য মুছুন"
+                                aria-label="পণ্য মুছুন"
+                                className="rounded-lg border p-2 text-red-600 transition hover:bg-red-50 disabled:opacity-50"
+                              >
+                                {deleting === product.id ? (
+                                  <Loader2 className="h-4 w-4 animate-spin" />
+                                ) : (
+                                  <Trash2 className="h-4 w-4" />
+                                )}
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
         </div>
-
-        <select
-          value={categoryFilter}
-          onChange={(e) => setCategoryFilter(e.target.value)}
-          className="rounded-lg border bg-white px-4 py-2.5 text-sm"
-        >
-          <option value="all">All categories</option>
-          {categories.map((category) => (
-            <option key={category.id} value={category.id}>
-              {category.name_bn}
-            </option>
-          ))}
-        </select>
-
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="rounded-lg border bg-white px-4 py-2.5 text-sm"
-        >
-          <option value="all">All products</option>
-          <option value="active">Active</option>
-          <option value="inactive">Inactive</option>
-          <option value="low_stock">Low stock</option>
-        </select>
       </div>
 
-      {/* Product table */}
-      <section className="overflow-hidden rounded-xl border bg-white shadow-sm">
-        <div className="border-b px-5 py-4">
-          <h2 className="font-semibold text-[#003135]">All Products</h2>
-          <p className="mt-1 text-xs text-gray-500">
-            Showing {filteredProducts.length} of {products.length} products
-          </p>
-        </div>
-
-        {filteredProducts.length === 0 ? (
-          <div className="p-12 text-center">
-            <Package className="mx-auto h-10 w-10 text-gray-300" />
-            <p className="mt-3 font-medium text-gray-600">
-              No products found
-            </p>
-            <p className="mt-1 text-sm text-gray-400">
-              Try another search or add a new product.
-            </p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[950px] text-left text-sm">
-              <thead className="bg-gray-50 text-gray-500">
-                <tr>
-                  <th className="px-5 py-3 font-medium">Product</th>
-                  <th className="px-4 py-3 font-medium">Category / Brand</th>
-                  <th className="px-4 py-3 font-medium">Price</th>
-                  <th className="px-4 py-3 font-medium">Stock</th>
-                  <th className="px-4 py-3 font-medium">Status</th>
-                  <th className="px-4 py-3 font-medium">Actions</th>
-                </tr>
-              </thead>
-
-              <tbody className="divide-y">
-                {filteredProducts.map((product) => {
-                  const image = [...(product.product_images ?? [])].sort(
-                    (a, b) => a.sort_order - b.sort_order
-                  )[0];
-
-                  const lowStock =
-                    product.stock_qty <= product.low_stock_threshold;
-
-                  return (
-                    <tr key={product.id} className="hover:bg-gray-50">
-                      <td className="px-5 py-4">
-                        <div className="flex items-center gap-3">
-                          {image?.url ? (
-                            <img
-                              src={image.url}
-                              alt={product.name_bn}
-                              className="h-14 w-14 rounded-lg border object-cover"
-                            />
-                          ) : (
-                            <div className="grid h-14 w-14 place-items-center rounded-lg bg-gray-100">
-                              <ImageIcon className="h-6 w-6 text-gray-400" />
-                            </div>
-                          )}
-
-                          <div className="max-w-[220px]">
-                            <p className="font-semibold text-[#003135]">
-                              {product.name_bn}
-                            </p>
-                            <p className="mt-1 text-xs text-gray-400">
-                              {product.model || product.slug}
-                            </p>
-
-                            <div className="mt-1 flex gap-1">
-                              {product.is_featured && (
-                                <span className="text-[10px] text-purple-600">
-                                  Featured
-                                </span>
-                              )}
-                              {product.is_best_seller && (
-                                <span className="text-[10px] text-amber-600">
-                                  Best seller
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-
-                      <td className="px-4 py-4">
-                        <p>{getCategoryName(product.category_id)}</p>
-                        <p className="mt-1 text-xs text-gray-400">
-                          {getBrandName(product.brand_id)}
-                        </p>
-                      </td>
-
-                      <td className="px-4 py-4">
-                        <p className="font-semibold">
-                          {formatCurrency(Number(product.price))}
-                        </p>
-                        {product.original_price && (
-                          <p className="mt-1 text-xs text-gray-400 line-through">
-                            {formatCurrency(Number(product.original_price))}
-                          </p>
-                        )}
-                      </td>
-
-                      <td className="px-4 py-4">
-                        <span
-                          className={`font-semibold ${
-                            lowStock ? "text-red-600" : "text-green-600"
-                          }`}
-                        >
-                          {product.stock_qty}
-                        </span>
-                        <p className="mt-1 text-xs text-gray-400">
-                          Threshold: {product.low_stock_threshold}
-                        </p>
-                      </td>
-
-                      <td className="px-4 py-4">
-                        <button
-                          onClick={() => void toggleActive(product)}
-                          className={`rounded-full px-3 py-1 text-xs font-medium ${
-                            product.is_active
-                              ? "bg-green-100 text-green-700"
-                              : "bg-gray-100 text-gray-600"
-                          }`}
-                        >
-                          {product.is_active ? "Active" : "Inactive"}
-                        </button>
-                      </td>
-
-                      <td className="px-4 py-4">
-                        <div className="flex items-center gap-2">
-                          <button
-                            onClick={() => openEditModal(product)}
-                            title="Edit product"
-                            className="rounded-lg border p-2 text-blue-600 hover:bg-blue-50"
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </button>
-
-                          <button
-                            onClick={() => void deleteProduct(product)}
-                            disabled={deleting === product.id}
-                            title="Delete product"
-                            className="rounded-lg border p-2 text-red-600 hover:bg-red-50 disabled:opacity-50"
-                          >
-                            {deleting === product.id ? (
-                              <Loader2 className="h-4 w-4 animate-spin" />
-                            ) : (
-                              <Trash2 className="h-4 w-4" />
-                            )}
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-
-      {/* Add / Edit modal */}
+      {/* পণ্য যুক্ত / সম্পাদনা মডাল */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4 sm:p-6">
-          <div className="my-auto w-full max-w-3xl rounded-2xl bg-white shadow-xl">
+          <div className="my-auto w-full max-w-3xl rounded-2xl bg-background shadow-xl">
             <div className="flex items-center justify-between border-b p-5">
               <div>
-                <h2 className="text-lg font-bold text-[#003135]">
-                  {editingProduct ? "Edit Product" : "Add New Product"}
+                <h2 className="text-lg font-bold">
+                  {editingProduct ? "পণ্য সম্পাদনা" : "নতুন পণ্য যুক্ত করুন"}
                 </h2>
-                <p className="mt-1 text-xs text-gray-500">
-                  Enter product information and inventory details.
+
+                <p className="mt-1 text-xs text-muted-foreground">
+                  পণ্যের বিবরণ, মূল্য এবং মজুতের তথ্য পূরণ করুন।
                 </p>
               </div>
 
               <button
+                type="button"
                 onClick={() => setModalOpen(false)}
                 disabled={saving}
-                className="rounded-lg p-2 hover:bg-gray-100"
+                aria-label="বন্ধ করুন"
+                className="rounded-lg p-2 transition hover:bg-muted disabled:opacity-50"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
             <form onSubmit={saveProduct} className="space-y-6 p-5">
-              {/* Basic information */}
+              {/* মৌলিক তথ্য */}
               <section>
-                <h3 className="mb-4 font-semibold text-[#003135]">
-                  Basic Information
-                </h3>
+                <h3 className="mb-4 font-semibold">মৌলিক তথ্য</h3>
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="sm:col-span-2">
                     <label className="mb-1.5 block text-sm font-medium">
-                      Product Name (Bangla) *
+                      পণ্যের নাম (বাংলা) *
                     </label>
+
                     <input
                       required
                       value={form.name_bn}
                       onChange={(e) => {
-                        updateField("name_bn", e.target.value);
+                        const name = e.target.value;
+
+                        updateField("name_bn", name);
+
                         if (!editingProduct) {
-                          updateField("slug", makeSlug(e.target.value));
+                          const generatedSlug = makeSlug(name);
+
+                          // বাংলা নাম থেকে স্লাগ তৈরি না হলে
+                          // ব্যবহারকারীর লেখা স্লাগ মুছে ফেলা হবে না।
+                          if (generatedSlug) {
+                            updateField("slug", generatedSlug);
+                          }
                         }
                       }}
-                      className="w-full rounded-lg border px-3 py-2.5 text-sm"
-                      placeholder="পণ্যের নাম"
+                      className="w-full rounded-lg border bg-background px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-primary/30"
+                      placeholder="পণ্যের নাম লিখুন"
                     />
                   </div>
 
                   <div>
                     <label className="mb-1.5 block text-sm font-medium">
-                      Product Slug *
+                      পণ্যের স্লাগ *
                     </label>
+
                     <input
                       required
                       value={form.slug}
                       onChange={(e) =>
                         updateField("slug", makeSlug(e.target.value))
                       }
-                      className="w-full rounded-lg border px-3 py-2.5 text-sm"
+                      className="w-full rounded-lg border bg-background px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-primary/30"
                       placeholder="product-name"
                     />
+
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      URL-এ ব্যবহারের জন্য ইংরেজি অক্ষর ও হাইফেন ব্যবহার করুন।
+                    </p>
                   </div>
 
                   <div>
                     <label className="mb-1.5 block text-sm font-medium">
-                      Model
+                      মডেল
                     </label>
+
                     <input
                       value={form.model}
                       onChange={(e) => updateField("model", e.target.value)}
-                      className="w-full rounded-lg border px-3 py-2.5 text-sm"
-                      placeholder="Product model"
+                      className="w-full rounded-lg border bg-background px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-primary/30"
+                      placeholder="পণ্যের মডেল"
                     />
                   </div>
 
                   <div>
                     <label className="mb-1.5 block text-sm font-medium">
-                      Category
+                      ক্যাটাগরি
                     </label>
+
                     <select
                       value={form.category_id}
                       onChange={(e) =>
                         updateField("category_id", e.target.value)
                       }
-                      className="w-full rounded-lg border bg-white px-3 py-2.5 text-sm"
+                      className="w-full rounded-lg border bg-background px-3 py-2.5 text-sm"
                     >
-                      <option value="">Select category</option>
+                      <option value="">ক্যাটাগরি নির্বাচন করুন</option>
+
                       {categories.map((category) => (
                         <option key={category.id} value={category.id}>
                           {category.name_bn}
@@ -874,16 +981,18 @@ function AdminProducts() {
 
                   <div>
                     <label className="mb-1.5 block text-sm font-medium">
-                      Brand
+                      ব্র্যান্ড
                     </label>
+
                     <select
                       value={form.brand_id}
                       onChange={(e) =>
                         updateField("brand_id", e.target.value)
                       }
-                      className="w-full rounded-lg border bg-white px-3 py-2.5 text-sm"
+                      className="w-full rounded-lg border bg-background px-3 py-2.5 text-sm"
                     >
-                      <option value="">Select brand</option>
+                      <option value="">ব্র্যান্ড নির্বাচন করুন</option>
+
                       {brands.map((brand) => (
                         <option key={brand.id} value={brand.id}>
                           {brand.name}
@@ -894,29 +1003,33 @@ function AdminProducts() {
 
                   <div className="sm:col-span-2">
                     <label className="mb-1.5 block text-sm font-medium">
-                      Short Description
+                      সংক্ষিপ্ত বিবরণ
                     </label>
+
                     <textarea
                       value={form.short_desc_bn}
                       onChange={(e) =>
                         updateField("short_desc_bn", e.target.value)
                       }
                       rows={2}
-                      className="w-full rounded-lg border px-3 py-2.5 text-sm"
+                      className="w-full rounded-lg border bg-background px-3 py-2.5 text-sm"
+                      placeholder="পণ্য সম্পর্কে সংক্ষিপ্ত বিবরণ..."
                     />
                   </div>
 
                   <div className="sm:col-span-2">
                     <label className="mb-1.5 block text-sm font-medium">
-                      Full Description
+                      বিস্তারিত বিবরণ
                     </label>
+
                     <textarea
                       value={form.description_bn}
                       onChange={(e) =>
                         updateField("description_bn", e.target.value)
                       }
                       rows={4}
-                      className="w-full rounded-lg border px-3 py-2.5 text-sm"
+                      className="w-full rounded-lg border bg-background px-3 py-2.5 text-sm"
+                      placeholder="পণ্যের বিস্তারিত তথ্য লিখুন..."
                     />
                   </div>
                 </div>
@@ -924,17 +1037,16 @@ function AdminProducts() {
 
               <div className="border-t" />
 
-              {/* Pricing */}
+              {/* মূল্য ও মজুত */}
               <section>
-                <h3 className="mb-4 font-semibold text-[#003135]">
-                  Pricing & Inventory
-                </h3>
+                <h3 className="mb-4 font-semibold">মূল্য ও মজুত ব্যবস্থাপনা</h3>
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <label className="mb-1.5 block text-sm font-medium">
-                      Selling Price (BDT) *
+                      বিক্রয়মূল্য (টাকা) *
                     </label>
+
                     <input
                       required
                       type="number"
@@ -942,14 +1054,15 @@ function AdminProducts() {
                       step="0.01"
                       value={form.price}
                       onChange={(e) => updateField("price", e.target.value)}
-                      className="w-full rounded-lg border px-3 py-2.5 text-sm"
+                      className="w-full rounded-lg border bg-background px-3 py-2.5 text-sm"
                     />
                   </div>
 
                   <div>
                     <label className="mb-1.5 block text-sm font-medium">
-                      Original Price (BDT)
+                      মূল মূল্য (টাকা)
                     </label>
+
                     <input
                       type="number"
                       min="0"
@@ -958,14 +1071,15 @@ function AdminProducts() {
                       onChange={(e) =>
                         updateField("original_price", e.target.value)
                       }
-                      className="w-full rounded-lg border px-3 py-2.5 text-sm"
+                      className="w-full rounded-lg border bg-background px-3 py-2.5 text-sm"
                     />
                   </div>
 
                   <div>
                     <label className="mb-1.5 block text-sm font-medium">
-                      Stock Quantity *
+                      মজুতের পরিমাণ *
                     </label>
+
                     <input
                       required
                       type="number"
@@ -975,14 +1089,15 @@ function AdminProducts() {
                       onChange={(e) =>
                         updateField("stock_qty", e.target.value)
                       }
-                      className="w-full rounded-lg border px-3 py-2.5 text-sm"
+                      className="w-full rounded-lg border bg-background px-3 py-2.5 text-sm"
                     />
                   </div>
 
                   <div>
                     <label className="mb-1.5 block text-sm font-medium">
-                      Low Stock Threshold
+                      সর্বনিম্ন মজুতসীমা
                     </label>
+
                     <input
                       type="number"
                       min="0"
@@ -991,14 +1106,15 @@ function AdminProducts() {
                       onChange={(e) =>
                         updateField("low_stock_threshold", e.target.value)
                       }
-                      className="w-full rounded-lg border px-3 py-2.5 text-sm"
+                      className="w-full rounded-lg border bg-background px-3 py-2.5 text-sm"
                     />
                   </div>
 
                   <div>
                     <label className="mb-1.5 block text-sm font-medium">
-                      Warranty (Months)
+                      ওয়ারেন্টি (মাস)
                     </label>
+
                     <input
                       type="number"
                       min="0"
@@ -1007,7 +1123,7 @@ function AdminProducts() {
                       onChange={(e) =>
                         updateField("warranty_months", e.target.value)
                       }
-                      className="w-full rounded-lg border px-3 py-2.5 text-sm"
+                      className="w-full rounded-lg border bg-background px-3 py-2.5 text-sm"
                     />
                   </div>
                 </div>
@@ -1015,14 +1131,12 @@ function AdminProducts() {
 
               <div className="border-t" />
 
-              {/* Image */}
+              {/* পণ্যের ছবি */}
               <section>
-                <h3 className="mb-4 font-semibold text-[#003135]">
-                  Product Image
-                </h3>
+                <h3 className="mb-4 font-semibold">পণ্যের ছবি</h3>
 
                 <label className="mb-1.5 block text-sm font-medium">
-                  Primary Image URL
+                  প্রধান ছবির URL
                 </label>
 
                 <input
@@ -1031,7 +1145,7 @@ function AdminProducts() {
                   onChange={(e) =>
                     updateField("image_url", e.target.value)
                   }
-                  className="w-full rounded-lg border px-3 py-2.5 text-sm"
+                  className="w-full rounded-lg border bg-background px-3 py-2.5 text-sm"
                   placeholder="https://example.com/product.jpg"
                 />
 
@@ -1039,7 +1153,7 @@ function AdminProducts() {
                   <div className="mt-3">
                     <img
                       src={form.image_url}
-                      alt="Product preview"
+                      alt="পণ্যের নমুনা ছবি"
                       className="h-32 w-32 rounded-lg border object-cover"
                       onError={(e) => {
                         e.currentTarget.style.display = "none";
@@ -1048,29 +1162,27 @@ function AdminProducts() {
                   </div>
                 )}
 
-                <p className="mt-2 text-xs text-gray-400">
-                  This version manages one primary image. Additional product
-                  images can be added in a later update.
+                <p className="mt-2 text-xs text-muted-foreground">
+                  এই সংস্করণে একটি প্রধান ছবি পরিচালনা করা যাবে। পরবর্তী আপডেটে
+                  একাধিক ছবি যুক্ত করার সুবিধা যোগ করা যেতে পারে।
                 </p>
               </section>
 
               <div className="border-t" />
 
-              {/* Specifications */}
+              {/* পণ্যের বৈশিষ্ট্য */}
               <section>
-                <h3 className="mb-2 font-semibold text-[#003135]">
-                  Product Specifications
-                </h3>
+                <h3 className="mb-2 font-semibold">পণ্যের বৈশিষ্ট্য</h3>
 
-                <p className="mb-2 text-xs text-gray-500">
-                  Enter specifications as a valid JSON array.
+                <p className="mb-2 text-xs text-muted-foreground">
+                  বৈশিষ্ট্যগুলো সঠিক JSON Array আকারে লিখুন।
                 </p>
 
                 <textarea
                   value={form.specs}
                   onChange={(e) => updateField("specs", e.target.value)}
                   rows={6}
-                  className="w-full rounded-lg border px-3 py-2.5 font-mono text-xs"
+                  className="w-full rounded-lg border bg-background px-3 py-2.5 font-mono text-xs"
                   placeholder={`[
   { "label": "Processor", "value": "Intel Core i5" },
   { "label": "RAM", "value": "8GB" }
@@ -1080,33 +1192,31 @@ function AdminProducts() {
 
               <div className="border-t" />
 
-              {/* Visibility */}
+              {/* প্রদর্শনের সেটিংস */}
               <section>
-                <h3 className="mb-4 font-semibold text-[#003135]">
-                  Product Visibility
-                </h3>
+                <h3 className="mb-4 font-semibold">পণ্যের প্রদর্শন সেটিংস</h3>
 
                 <div className="grid gap-3 sm:grid-cols-3">
                   {[
                     {
                       field: "is_active" as const,
-                      label: "Active product",
-                      description: "Visible in the store",
+                      label: "সক্রিয় পণ্য",
+                      description: "স্টোরে পণ্যটি দেখা যাবে",
                     },
                     {
                       field: "is_featured" as const,
-                      label: "Featured product",
-                      description: "Show in featured sections",
+                      label: "বিশেষ পণ্য",
+                      description: "বিশেষ পণ্যের তালিকায় দেখান",
                     },
                     {
                       field: "is_best_seller" as const,
-                      label: "Best seller",
-                      description: "Mark as a best seller",
+                      label: "সর্বাধিক বিক্রিত",
+                      description: "সর্বাধিক বিক্রিত হিসেবে চিহ্নিত করুন",
                     },
                   ].map((item) => (
                     <label
                       key={item.field}
-                      className="flex cursor-pointer items-start gap-3 rounded-lg border p-3"
+                      className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition hover:bg-muted/30"
                     >
                       <input
                         type="checkbox"
@@ -1116,11 +1226,13 @@ function AdminProducts() {
                         }
                         className="mt-1 h-4 w-4 accent-primary"
                       />
+
                       <span>
                         <span className="block text-sm font-medium">
                           {item.label}
                         </span>
-                        <span className="mt-1 block text-xs text-gray-500">
+
+                        <span className="mt-1 block text-xs text-muted-foreground">
                           {item.description}
                         </span>
                       </span>
@@ -1129,34 +1241,35 @@ function AdminProducts() {
                 </div>
               </section>
 
-              {/* Actions */}
+              {/* সংরক্ষণ ও বাতিল */}
               <div className="flex flex-wrap justify-end gap-3 border-t pt-5">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
                   disabled={saving}
-                  className="rounded-lg border px-5 py-2.5 text-sm font-medium hover:bg-gray-50"
+                  className="rounded-lg border px-5 py-2.5 text-sm font-medium transition hover:bg-muted disabled:opacity-50"
                 >
-                  Cancel
+                  বাতিল
                 </button>
 
                 <button
                   type="submit"
                   disabled={saving}
-                  className="flex items-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-medium text-white disabled:opacity-50"
+                  className="flex items-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground transition hover:opacity-90 disabled:opacity-50"
                 >
                   {saving ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
                   ) : (
                     <Save className="h-4 w-4" />
                   )}
-                  {editingProduct ? "Save Changes" : "Create Product"}
+
+                  {editingProduct ? "পরিবর্তন সংরক্ষণ করুন" : "পণ্য যুক্ত করুন"}
                 </button>
               </div>
             </form>
           </div>
         </div>
       )}
-    </main>
+    </div>
   );
 }
