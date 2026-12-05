@@ -13,7 +13,6 @@ import {
   MapPin,
   Phone,
   Mail,
-  CreditCard,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -78,20 +77,20 @@ type OrderItem = {
 };
 
 const STATUS_OPTIONS: { value: OrderStatus; label: string }[] = [
-  { value: "pending", label: "Pending" },
-  { value: "confirmed", label: "Confirmed" },
-  { value: "processing", label: "Processing" },
-  { value: "shipped", label: "Shipped" },
-  { value: "delivered", label: "Delivered" },
-  { value: "cancelled", label: "Cancelled" },
+  { value: "pending", label: "অপেক্ষমাণ" },
+  { value: "confirmed", label: "নিশ্চিত" },
+  { value: "processing", label: "প্রক্রিয়াধীন" },
+  { value: "shipped", label: "পাঠানো হয়েছে" },
+  { value: "delivered", label: "ডেলিভারি সম্পন্ন" },
+  { value: "cancelled", label: "বাতিল" },
 ];
 
 const PAYMENT_OPTIONS: { value: PaymentStatus; label: string }[] = [
-  { value: "pending", label: "Pending" },
-  { value: "awaiting_verification", label: "Awaiting verification" },
-  { value: "paid", label: "Paid" },
-  { value: "failed", label: "Failed" },
-  { value: "refunded", label: "Refunded" },
+  { value: "pending", label: "অপেক্ষমাণ" },
+  { value: "awaiting_verification", label: "যাচাইয়ের অপেক্ষায়" },
+  { value: "paid", label: "পরিশোধিত" },
+  { value: "failed", label: "ব্যর্থ" },
+  { value: "refunded", label: "ফেরত দেওয়া হয়েছে" },
 ];
 
 const STATUS_STYLE: Record<string, string> = {
@@ -112,15 +111,19 @@ const PAYMENT_STYLE: Record<string, string> = {
 };
 
 function formatCurrency(value: number) {
-  return new Intl.NumberFormat("en-BD", {
+  return new Intl.NumberFormat("bn-BD", {
     style: "currency",
     currency: "BDT",
     maximumFractionDigits: 0,
   }).format(value);
 }
 
+function formatNumber(value: number) {
+  return new Intl.NumberFormat("bn-BD").format(value);
+}
+
 function formatDate(value: string) {
-  return new Date(value).toLocaleString("en-BD", {
+  return new Date(value).toLocaleString("bn-BD", {
     dateStyle: "medium",
     timeStyle: "short",
   });
@@ -136,7 +139,7 @@ function AdminOrders() {
   const [expandedOrder, setExpandedOrder] = useState<string | null>(null);
 
   const [orderItems, setOrderItems] = useState<Record<string, OrderItem[]>>(
-    {}
+    {},
   );
   const [loadingItems, setLoadingItems] = useState<string | null>(null);
   const [updating, setUpdating] = useState<string | null>(null);
@@ -158,7 +161,9 @@ function AdminOrders() {
     } catch (err) {
       console.error("Orders loading failed:", err);
       setError(
-        err instanceof Error ? err.message : "Failed to load orders."
+        err instanceof Error
+          ? err.message
+          : "অর্ডারের তথ্য লোড করা যায়নি।",
       );
     } finally {
       setLoading(false);
@@ -213,7 +218,7 @@ function AdminOrders() {
       }));
     } catch (err) {
       console.error("Order items loading failed:", err);
-      toast.error("Could not load order items.");
+      toast.error("অর্ডারের পণ্যের তথ্য লোড করা যায়নি।");
     } finally {
       setLoadingItems(null);
     }
@@ -222,7 +227,7 @@ function AdminOrders() {
   async function updateOrder(
     orderId: string,
     field: "status" | "payment_status",
-    value: OrderStatus | PaymentStatus
+    value: OrderStatus | PaymentStatus,
   ) {
     const previousOrder = orders.find((order) => order.id === orderId);
 
@@ -245,19 +250,21 @@ function AdminOrders() {
 
       setOrders((previous) =>
         previous.map((order) =>
-          order.id === orderId ? (data as Order) : order
-        )
+          order.id === orderId ? (data as Order) : order,
+        ),
       );
 
       toast.success(
         field === "status"
-          ? "Order status updated."
-          : "Payment status updated."
+          ? "অর্ডারের অবস্থা আপডেট করা হয়েছে।"
+          : "পেমেন্টের অবস্থা আপডেট করা হয়েছে।",
       );
     } catch (err) {
       console.error("Order update failed:", err);
       toast.error(
-        err instanceof Error ? err.message : "Could not update order."
+        err instanceof Error
+          ? err.message
+          : "অর্ডার আপডেট করা যায়নি।",
       );
     } finally {
       setUpdating(null);
@@ -266,28 +273,28 @@ function AdminOrders() {
 
   const summary = [
     {
-      label: "Total orders",
+      label: "মোট অর্ডার",
       value: orders.length,
       color: "text-blue-600",
       bg: "bg-blue-50",
       icon: ShoppingBag,
     },
     {
-      label: "Pending",
+      label: "অপেক্ষমাণ অর্ডার",
       value: orders.filter((o) => o.status === "pending").length,
       color: "text-amber-600",
       bg: "bg-amber-50",
       icon: RefreshCw,
     },
     {
-      label: "Delivered",
+      label: "ডেলিভারি সম্পন্ন",
       value: orders.filter((o) => o.status === "delivered").length,
       color: "text-green-600",
       bg: "bg-green-50",
       icon: Package,
     },
     {
-      label: "Cancelled",
+      label: "বাতিল অর্ডার",
       value: orders.filter((o) => o.status === "cancelled").length,
       color: "text-red-600",
       bg: "bg-red-50",
@@ -298,7 +305,10 @@ function AdminOrders() {
   if (loading) {
     return (
       <div className="grid min-h-[70vh] place-items-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <div className="flex items-center gap-3 text-sm text-gray-500">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          অর্ডারের তথ্য লোড হচ্ছে...
+        </div>
       </div>
     );
   }
@@ -308,7 +318,9 @@ function AdminOrders() {
       <div className="grid min-h-[70vh] place-items-center p-5">
         <div className="max-w-md text-center">
           <AlertTriangle className="mx-auto h-10 w-10 text-red-500" />
-          <h2 className="mt-3 font-semibold">Could not load orders</h2>
+          <h2 className="mt-3 font-semibold text-gray-900">
+            অর্ডারের তথ্য লোড করা যায়নি
+          </h2>
           <p className="mt-2 break-words text-sm text-gray-500">
             {error}
           </p>
@@ -316,7 +328,7 @@ function AdminOrders() {
             onClick={() => void loadOrders()}
             className="mt-5 rounded-lg bg-primary px-5 py-2.5 text-sm text-white"
           >
-            Try again
+            আবার চেষ্টা করুন
           </button>
         </div>
       </div>
@@ -329,10 +341,10 @@ function AdminOrders() {
       <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-[#003135]">
-            Order Management
+            অর্ডার ব্যবস্থাপনা
           </h1>
           <p className="mt-1 text-sm text-gray-500">
-            Manage customer orders, deliveries and payments.
+            গ্রাহকের অর্ডার, ডেলিভারি এবং পেমেন্ট পরিচালনা করুন।
           </p>
         </div>
 
@@ -341,7 +353,7 @@ function AdminOrders() {
           className="flex items-center gap-2 rounded-lg border bg-white px-4 py-2 text-sm font-medium hover:bg-gray-50"
         >
           <RefreshCw className="h-4 w-4" />
-          Refresh
+          রিফ্রেশ করুন
         </button>
       </div>
 
@@ -359,7 +371,7 @@ function AdminOrders() {
               </div>
             </div>
             <p className="mt-4 text-2xl font-bold text-[#003135]">
-              {item.value.toLocaleString("en-BD")}
+              {formatNumber(item.value)}
             </p>
           </div>
         ))}
@@ -373,7 +385,7 @@ function AdminOrders() {
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search order number, customer, phone..."
+            placeholder="অর্ডার নম্বর, গ্রাহক বা ফোন নম্বর দিয়ে খুঁজুন..."
             className="w-full rounded-lg border bg-white py-2.5 pl-10 pr-4 text-sm outline-none focus:ring-2 focus:ring-primary/30"
           />
         </div>
@@ -383,7 +395,7 @@ function AdminOrders() {
           onChange={(e) => setStatusFilter(e.target.value)}
           className="rounded-lg border bg-white px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-primary/30"
         >
-          <option value="all">All statuses</option>
+          <option value="all">সব অর্ডার</option>
           {STATUS_OPTIONS.map((status) => (
             <option key={status.value} value={status.value}>
               {status.label}
@@ -397,10 +409,10 @@ function AdminOrders() {
         <div className="flex items-center justify-between border-b px-5 py-4">
           <div>
             <h2 className="font-semibold text-[#003135]">
-              All Orders
+              সকল অর্ডার
             </h2>
             <p className="mt-1 text-xs text-gray-500">
-              Showing {filteredOrders.length} of {orders.length} orders
+              {formatNumber(filteredOrders.length)} / {formatNumber(orders.length)} টি অর্ডার দেখানো হচ্ছে
             </p>
           </div>
         </div>
@@ -409,10 +421,10 @@ function AdminOrders() {
           <div className="p-12 text-center">
             <ShoppingBag className="mx-auto h-10 w-10 text-gray-300" />
             <p className="mt-3 font-medium text-gray-600">
-              No orders found
+              কোনো অর্ডার পাওয়া যায়নি
             </p>
             <p className="mt-1 text-sm text-gray-400">
-              Try changing your search or filter.
+              সার্চের শব্দ বা ফিল্টার পরিবর্তন করে দেখুন।
             </p>
           </div>
         ) : (
@@ -421,12 +433,12 @@ function AdminOrders() {
               <thead className="bg-gray-50 text-gray-500">
                 <tr>
                   <th className="w-10 px-4 py-3"></th>
-                  <th className="px-4 py-3 font-medium">Order</th>
-                  <th className="px-4 py-3 font-medium">Customer</th>
-                  <th className="px-4 py-3 font-medium">Date</th>
-                  <th className="px-4 py-3 font-medium">Total</th>
-                  <th className="px-4 py-3 font-medium">Payment</th>
-                  <th className="px-4 py-3 font-medium">Order status</th>
+                  <th className="px-4 py-3 font-medium">অর্ডার নম্বর</th>
+                  <th className="px-4 py-3 font-medium">গ্রাহক</th>
+                  <th className="px-4 py-3 font-medium">তারিখ</th>
+                  <th className="px-4 py-3 font-medium">মোট মূল্য</th>
+                  <th className="px-4 py-3 font-medium">পেমেন্টের অবস্থা</th>
+                  <th className="px-4 py-3 font-medium">অর্ডারের অবস্থা</th>
                 </tr>
               </thead>
 
@@ -470,7 +482,7 @@ function OrderTableRow({
   onUpdate: (
     id: string,
     field: "status" | "payment_status",
-    value: OrderStatus | PaymentStatus
+    value: OrderStatus | PaymentStatus,
   ) => Promise<void>;
 }) {
   return (
@@ -479,7 +491,7 @@ function OrderTableRow({
         <td className="px-4 py-4">
           <button
             onClick={onToggle}
-            aria-label={expanded ? "Collapse order" : "Expand order"}
+            aria-label={expanded ? "অর্ডারের বিস্তারিত বন্ধ করুন" : "অর্ডারের বিস্তারিত দেখুন"}
             className="rounded p-1 hover:bg-gray-100"
           >
             {expanded ? (
@@ -517,7 +529,7 @@ function OrderTableRow({
               void onUpdate(
                 order.id,
                 "payment_status",
-                e.target.value as PaymentStatus
+                e.target.value as PaymentStatus,
               )
             }
             className={`max-w-[175px] rounded-full border-0 px-3 py-1.5 text-xs font-medium outline-none disabled:opacity-50 ${
@@ -540,7 +552,7 @@ function OrderTableRow({
               void onUpdate(
                 order.id,
                 "status",
-                e.target.value as OrderStatus
+                e.target.value as OrderStatus,
               )
             }
             className={`max-w-[140px] rounded-full border-0 px-3 py-1.5 text-xs font-medium outline-none disabled:opacity-50 ${
@@ -564,12 +576,12 @@ function OrderTableRow({
               <div className="rounded-lg border bg-white p-5">
                 <h3 className="mb-4 flex items-center gap-2 font-semibold">
                   <ShoppingBag className="h-4 w-4" />
-                  Customer & Delivery Details
+                  গ্রাহক ও ডেলিভারির তথ্য
                 </h3>
 
                 <div className="grid gap-3 text-sm">
                   <p>
-                    <strong>Name:</strong> {order.customer_name}
+                    <strong>নাম:</strong> {order.customer_name}
                   </p>
 
                   <p className="flex items-center gap-2">
@@ -594,34 +606,34 @@ function OrderTableRow({
 
                   {order.notes && (
                     <p>
-                      <strong>Customer notes:</strong> {order.notes}
+                      <strong>গ্রাহকের মন্তব্য:</strong> {order.notes}
                     </p>
                   )}
 
                   <p>
-                    <strong>Delivery zone:</strong> {order.delivery_zone}
+                    <strong>ডেলিভারি জোন:</strong> {order.delivery_zone}
                   </p>
 
                   <p>
-                    <strong>Payment method:</strong>{" "}
+                    <strong>পেমেন্ট পদ্ধতি:</strong>{" "}
                     {order.payment_method.toUpperCase()}
                   </p>
 
                   {order.bkash_trx_id && (
                     <p>
-                      <strong>Transaction ID:</strong> {order.bkash_trx_id}
+                      <strong>লেনদেন আইডি:</strong> {order.bkash_trx_id}
                     </p>
                   )}
 
                   {order.tracking_info && (
                     <p>
-                      <strong>Tracking:</strong> {order.tracking_info}
+                      <strong>পার্সেল ট্র্যাকিং:</strong> {order.tracking_info}
                     </p>
                   )}
 
                   {order.internal_notes && (
                     <p>
-                      <strong>Internal notes:</strong> {order.internal_notes}
+                      <strong>অভ্যন্তরীণ নোট:</strong> {order.internal_notes}
                     </p>
                   )}
                 </div>
@@ -631,17 +643,17 @@ function OrderTableRow({
               <div className="rounded-lg border bg-white p-5">
                 <h3 className="mb-4 flex items-center gap-2 font-semibold">
                   <Package className="h-4 w-4" />
-                  Purchased Products
+                  অর্ডারকৃত পণ্য
                 </h3>
 
                 {loadingItems ? (
                   <div className="flex items-center gap-2 py-6 text-sm text-gray-500">
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    Loading products...
+                    পণ্যের তথ্য লোড হচ্ছে...
                   </div>
                 ) : items.length === 0 ? (
                   <p className="py-5 text-sm text-gray-500">
-                    No order items found.
+                    এই অর্ডারে কোনো পণ্যের তথ্য পাওয়া যায়নি।
                   </p>
                 ) : (
                   <div className="space-y-4">
@@ -673,7 +685,7 @@ function OrderTableRow({
                           )}
                           <p className="mt-1 text-xs text-gray-500">
                             {formatCurrency(Number(item.unit_price))} ×{" "}
-                            {item.quantity}
+                            {formatNumber(item.quantity)} টি
                           </p>
                         </div>
 
@@ -687,17 +699,17 @@ function OrderTableRow({
 
                 <div className="mt-4 space-y-2 border-t pt-4 text-sm">
                   <div className="flex justify-between">
-                    <span className="text-gray-500">Subtotal</span>
+                    <span className="text-gray-500">পণ্যের মোট মূল্য</span>
                     <span>{formatCurrency(Number(order.subtotal))}</span>
                   </div>
 
                   <div className="flex justify-between">
-                    <span className="text-gray-500">Delivery fee</span>
+                    <span className="text-gray-500">ডেলিভারি চার্জ</span>
                     <span>{formatCurrency(Number(order.delivery_fee))}</span>
                   </div>
 
                   <div className="flex justify-between">
-                    <span className="text-gray-500">Discount</span>
+                    <span className="text-gray-500">ছাড়</span>
                     <span>
                       -{formatCurrency(Number(order.discount_amount))}
                     </span>
@@ -705,12 +717,12 @@ function OrderTableRow({
 
                   {order.coupon_code && (
                     <p className="text-xs text-gray-500">
-                      Coupon: {order.coupon_code}
+                      কুপন কোড: {order.coupon_code}
                     </p>
                   )}
 
                   <div className="flex justify-between border-t pt-3 text-base font-bold">
-                    <span>Total</span>
+                    <span>সর্বমোট</span>
                     <span className="text-primary">
                       {formatCurrency(Number(order.total))}
                     </span>
@@ -720,9 +732,9 @@ function OrderTableRow({
             </div>
 
             <p className="mt-4 text-xs text-gray-400">
-              Order ID: {order.id}
+              অর্ডার আইডি: {order.id}
               {" · "}
-              Last updated: {formatDate(order.updated_at)}
+              সর্বশেষ আপডেট: {formatDate(order.updated_at)}
             </p>
           </td>
         </tr>
