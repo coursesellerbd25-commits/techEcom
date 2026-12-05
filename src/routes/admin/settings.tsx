@@ -270,7 +270,7 @@ function SettingsPage() {
     {
       title: "ঢাকার ভেতরে ডেলিভারি",
       value: `৳${form.delivery.inside_dhaka_fee}`,
-      icon: <Truck size={20} />,
+      icon: Truck,
       description: "প্রতি অর্ডারে ডেলিভারি চার্জ",
       iconColor: "text-blue-600",
       iconBackground: "bg-blue-100",
@@ -278,7 +278,7 @@ function SettingsPage() {
     {
       title: "ঢাকার বাইরে ডেলিভারি",
       value: `৳${form.delivery.outside_dhaka_fee}`,
-      icon: <MapPin size={20} />,
+      icon: MapPin,
       description: "প্রতি অর্ডারে ডেলিভারি চার্জ",
       iconColor: "text-purple-600",
       iconBackground: "bg-purple-100",
@@ -286,7 +286,7 @@ function SettingsPage() {
     {
       title: "ফ্রি ডেলিভারি",
       value: `৳${form.delivery.free_delivery_min}`,
-      icon: <Gift size={20} />,
+      icon: Gift,
       description: "ন্যূনতম অর্ডারের পরিমাণ",
       iconColor: "text-green-600",
       iconBackground: "bg-green-100",
@@ -299,7 +299,7 @@ function SettingsPage() {
       ]
         .filter(Boolean)
         .join(" ও ") || "সেট করা নেই",
-      icon: <Wallet size={20} />,
+      icon: Wallet,
       description: "কনফিগার করা মোবাইল পেমেন্ট",
       iconColor: "text-orange-600",
       iconBackground: "bg-orange-100",
