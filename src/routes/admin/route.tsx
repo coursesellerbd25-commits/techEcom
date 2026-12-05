@@ -12,20 +12,19 @@ import { Loader2, ShieldAlert } from "lucide-react";
 export const Route = createFileRoute("/admin")({
   head: () => ({
     meta: [
-      { title: "অ্যাডমিন ড্যাশবোর্ড — Techno" },
+      { title: "অ্যাডমিন ড্যাশবোর্ড — Dhaka Gadget Grove" },
       { name: "robots", content: "noindex, nofollow" },
     ],
   }),
   component: AdminRoute,
 });
 
+type AccessStatus = "checking" | "allowed" | "denied" | "error";
+
 function AdminRoute() {
   const navigate = useNavigate();
 
-  const [status, setStatus] = useState<
-    "checking" | "allowed" | "denied" | "error"
-  >("checking");
-
+  const [status, setStatus] = useState<AccessStatus>("checking");
   const [retry, setRetry] = useState(0);
 
   useEffect(() => {
@@ -35,19 +34,27 @@ function AdminRoute() {
       setStatus("checking");
 
       try {
+        // বর্তমান ব্যবহারকারীর তথ্য যাচাই
         const {
           data: { user },
           error: authError,
         } = await supabase.auth.getUser();
 
-        if (authError || !user) {
+        if (authError) throw authError;
+
+        // লগইন করা না থাকলে Auth পেজে পাঠানো
+        if (!user) {
           await navigate({
             to: "/auth",
-            search: { redirect: "/admin" },
+            search: {
+              redirect: "/admin",
+            },
           });
+
           return;
         }
 
+        // ব্যবহারকারীর Admin Role যাচাই
         const { data, error } = await supabase
           .from("user_roles")
           .select("role")
@@ -91,7 +98,7 @@ function AdminRoute() {
     );
   }
 
-  // যাচাই করতে সমস্যা হলে
+  // অনুমতি যাচাই করতে সমস্যা হলে
   if (status === "error") {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background p-4">
@@ -146,6 +153,6 @@ function AdminRoute() {
     );
   }
 
-  // অনুমতি থাকলে অ্যাডমিন ড্যাশবোর্ড দেখাবে
+  // অনুমতি থাকলে নির্দিষ্ট Admin Page দেখাবে
   return <Outlet />;
 }
