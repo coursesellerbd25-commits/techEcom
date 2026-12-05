@@ -8,6 +8,7 @@ import {
   Boxes,
   History,
   Loader2,
+  Menu,
   Minus,
   Package,
   Plus,
@@ -15,8 +16,14 @@ import {
   Search,
   X,
 } from "lucide-react";
+import type { FormEvent } from "react";
+import type { LucideIcon } from "lucide-react";
 import { toast } from "sonner";
+
 import { supabase } from "@/integrations/supabase/client";
+import AdminHeader from "@/components/admin/AdminHeader";
+import AdminSidebar from "@/components/admin/AdminSidebar";
+import AdminStats from "@/components/admin/AdminStats";
 
 export const Route = createFileRoute("/admin/inventory")({
   component: InventoryPage,
@@ -69,6 +76,7 @@ function InventoryPage() {
   const [logs, setLogs] = useState<InventoryLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<FilterType>("all");
 
@@ -78,6 +86,9 @@ function InventoryPage() {
   const [quantity, setQuantity] = useState("1");
   const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
+
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   const loadInventory = useCallback(async (showRefresh = false) => {
     if (showRefresh) setRefreshing(true);
@@ -152,6 +163,43 @@ function InventoryPage() {
     };
   }, [products]);
 
+  const statCards: {
+    title: string;
+    value: string | number;
+    icon: LucideIcon;
+    iconColor: string;
+    iconBackground: string;
+  }[] = [
+    {
+      title: "মোট পণ্যের স্টক",
+      value: number(stats.totalUnits),
+      icon: Boxes,
+      iconColor: "text-blue-600",
+      iconBackground: "bg-blue-50",
+    },
+    {
+      title: "কম স্টক থাকা পণ্য",
+      value: number(stats.lowStock),
+      icon: AlertTriangle,
+      iconColor: "text-amber-600",
+      iconBackground: "bg-amber-50",
+    },
+    {
+      title: "স্টক শেষ হওয়া পণ্য",
+      value: number(stats.outOfStock),
+      icon: Package,
+      iconColor: "text-red-600",
+      iconBackground: "bg-red-50",
+    },
+    {
+      title: "মোট স্টকের মূল্য",
+      value: money(stats.stockValue),
+      icon: ArrowUpFromLine,
+      iconColor: "text-emerald-600",
+      iconBackground: "bg-emerald-50",
+    },
+  ];
+
   const filteredProducts = useMemo(() => {
     const term = search.trim().toLowerCase();
 
@@ -186,13 +234,14 @@ function InventoryPage() {
 
   const closeAdjustment = () => {
     if (saving) return;
+
     setSelectedProduct(null);
     setQuantity("1");
     setReason("");
   };
 
   const handleAdjustment = async (
-    event: React.FormEvent<HTMLFormElement>,
+    event: FormEvent<HTMLFormElement>,
   ) => {
     event.preventDefault();
 
@@ -273,309 +322,300 @@ function InventoryPage() {
   };
 
   return (
-    <div className="space-y-6 pb-10">
-      {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-gray-900">
-            ইনভেন্টরি ব্যবস্থাপনা
-          </h1>
-          <p className="mt-1 text-sm text-gray-500">
-            পণ্যের স্টক পর্যবেক্ষণ করুন এবং স্টক যোগ বা বিয়োগের হিসাব রাখুন।
-          </p>
-        </div>
+    <div className="min-h-screen bg-background">
+      <AdminSidebar
+        collapsed={sidebarCollapsed}
+        onToggle={() => setSidebarCollapsed((value) => !value)}
+        mobileOpen={mobileSidebarOpen}
+        onMobileClose={() => setMobileSidebarOpen(false)}
+      />
 
-        <button
-          type="button"
-          onClick={() => void loadInventory(true)}
-          disabled={loading || refreshing}
-          className="inline-flex items-center justify-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:opacity-50"
-        >
-          <RefreshCw
-            size={16}
-            className={refreshing ? "animate-spin" : ""}
+      <div
+        className={`min-h-screen transition-all duration-300 ${
+          sidebarCollapsed ? "lg:pl-[76px]" : "lg:pl-64"
+        }`}
+      >
+        <div className="mx-auto w-full max-w-[1600px] space-y-6 p-4 pb-10 sm:p-6">
+          <AdminHeader
+            title="ইনভেন্টরি ব্যবস্থাপনা"
+            description="পণ্যের স্টক পর্যবেক্ষণ করুন এবং স্টক যোগ বা বিয়োগের হিসাব রাখুন।"
+            actions={
+              <>
+                <button
+                  type="button"
+                  onClick={() => setMobileSidebarOpen(true)}
+                  className="inline-flex items-center justify-center rounded-lg border border-gray-200 bg-white p-2.5 text-gray-700 transition hover:bg-gray-50 lg:hidden"
+                  aria-label="মেনু খুলুন"
+                >
+                  <Menu size={18} />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void loadInventory(true)}
+                  disabled={loading || refreshing}
+                  className="inline-flex items-center justify-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:opacity-50"
+                >
+                  <RefreshCw
+                    size={16}
+                    className={refreshing ? "animate-spin" : ""}
+                  />
+                  রিফ্রেশ করুন
+                </button>
+              </>
+            }
           />
-          রিফ্রেশ করুন
-        </button>
-      </div>
 
-      {/* Summary cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          title="মোট পণ্যের স্টক"
-          value={number(stats.totalUnits)}
-          icon={<Boxes size={20} />}
-          iconClass="bg-blue-50 text-blue-600"
-        />
+          <AdminStats stats={statCards} loading={loading} />
 
-        <StatCard
-          title="কম স্টক থাকা পণ্য"
-          value={number(stats.lowStock)}
-          icon={<AlertTriangle size={20} />}
-          iconClass="bg-amber-50 text-amber-600"
-        />
+          {/* পণ্যের স্টক তালিকা */}
+          <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+            <div className="flex flex-col gap-4 border-b border-gray-100 p-5 lg:flex-row lg:items-center lg:justify-between">
+              <div>
+                <h2 className="font-semibold text-gray-900">
+                  পণ্যের স্টক তালিকা
+                </h2>
+                <p className="mt-1 text-sm text-gray-500">
+                  {number(filteredProducts.length)} / {number(products.length)} টি পণ্য
+                </p>
+              </div>
 
-        <StatCard
-          title="স্টক শেষ হওয়া পণ্য"
-          value={number(stats.outOfStock)}
-          icon={<Package size={20} />}
-          iconClass="bg-red-50 text-red-600"
-        />
+              <div className="flex flex-col gap-3 sm:flex-row">
+                <div className="relative">
+                  <Search
+                    size={17}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+                  />
+                  <input
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    placeholder="পণ্যের নাম বা মডেল খুঁজুন..."
+                    className="w-full rounded-lg border border-gray-200 py-2.5 pl-9 pr-3 text-sm outline-none transition focus:border-gray-400 sm:w-64"
+                  />
+                </div>
 
-        <StatCard
-          title="মোট স্টকের মূল্য"
-          value={money(stats.stockValue)}
-          icon={<ArrowUpFromLine size={20} />}
-          iconClass="bg-emerald-50 text-emerald-600"
-        />
-      </div>
-
-      {/* Product inventory */}
-      <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">
-        <div className="flex flex-col gap-4 border-b border-gray-100 p-5 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <h2 className="font-semibold text-gray-900">
-              পণ্যের স্টক তালিকা
-            </h2>
-            <p className="mt-1 text-sm text-gray-500">
-              {number(filteredProducts.length)} / {number(products.length)} টি পণ্য
-            </p>
-          </div>
-
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <div className="relative">
-              <Search
-                size={17}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
-              />
-              <input
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="পণ্যের নাম বা মডেল খুঁজুন..."
-                className="w-full rounded-lg border border-gray-200 py-2.5 pl-9 pr-3 text-sm outline-none transition focus:border-gray-400 sm:w-64"
-              />
+                <select
+                  value={filter}
+                  onChange={(event) =>
+                    setFilter(event.target.value as FilterType)
+                  }
+                  className="rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-gray-400"
+                >
+                  <option value="all">সব পণ্য</option>
+                  <option value="low">কম স্টক</option>
+                  <option value="out">স্টক শেষ</option>
+                  <option value="in_stock">পর্যাপ্ত স্টক</option>
+                </select>
+              </div>
             </div>
 
-            <select
-              value={filter}
-              onChange={(event) =>
-                setFilter(event.target.value as FilterType)
-              }
-              className="rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-gray-400"
-            >
-              <option value="all">সব পণ্য</option>
-              <option value="low">কম স্টক</option>
-              <option value="out">স্টক শেষ</option>
-              <option value="in_stock">পর্যাপ্ত স্টক</option>
-            </select>
-          </div>
-        </div>
-
-        {loading ? (
-          <div className="flex min-h-56 items-center justify-center gap-3 text-sm text-gray-500">
-            <Loader2 size={20} className="animate-spin" />
-            ইনভেন্টরি লোড হচ্ছে...
-          </div>
-        ) : filteredProducts.length === 0 ? (
-          <div className="flex min-h-56 flex-col items-center justify-center px-5 text-center">
-            <Package size={32} className="text-gray-300" />
-            <p className="mt-3 font-medium text-gray-700">
-              কোনো পণ্য পাওয়া যায়নি
-            </p>
-            <p className="mt-1 text-sm text-gray-500">
-              অন্য কোনো নাম দিয়ে খুঁজুন অথবা ফিল্টার পরিবর্তন করুন।
-            </p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[850px] text-left text-sm">
-              <thead className="bg-gray-50 text-xs tracking-wide text-gray-500">
-                <tr>
-                  <th className="px-5 py-3.5 font-medium">পণ্যের নাম</th>
-                  <th className="px-5 py-3.5 font-medium">মূল্য</th>
-                  <th className="px-5 py-3.5 font-medium">বর্তমান স্টক</th>
-                  <th className="px-5 py-3.5 font-medium">কম স্টকের সীমা</th>
-                  <th className="px-5 py-3.5 font-medium">অবস্থা</th>
-                  <th className="px-5 py-3.5 text-right font-medium">
-                    কার্যক্রম
-                  </th>
-                </tr>
-              </thead>
-
-              <tbody className="divide-y divide-gray-100">
-                {filteredProducts.map((product) => {
-                  const status = getStockStatus(product);
-
-                  return (
-                    <tr
-                      key={product.id}
-                      className="transition hover:bg-gray-50/70"
-                    >
-                      <td className="px-5 py-4">
-                        <div className="font-medium text-gray-900">
-                          {product.name_bn}
-                        </div>
-                        <div className="mt-1 text-xs text-gray-500">
-                          {product.model || "মডেল উল্লেখ নেই"}
-                        </div>
-                      </td>
-
-                      <td className="whitespace-nowrap px-5 py-4 text-gray-700">
-                        {money(Number(product.price))}
-                      </td>
-
-                      <td className="px-5 py-4">
-                        <span
-                          className={`font-semibold ${
-                            product.stock_qty === 0
-                              ? "text-red-600"
-                              : product.stock_qty <=
-                                  product.low_stock_threshold
-                                ? "text-amber-600"
-                                : "text-gray-900"
-                          }`}
-                        >
-                          {number(product.stock_qty)}
-                        </span>
-                        <span className="ml-1 text-xs text-gray-400">
-                          টি
-                        </span>
-                      </td>
-
-                      <td className="px-5 py-4 text-gray-600">
-                        {number(product.low_stock_threshold)} টি
-                      </td>
-
-                      <td className="px-5 py-4">
-                        <span
-                          className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${status.className}`}
-                        >
-                          {status.label}
-                        </span>
-                      </td>
-
-                      <td className="px-5 py-4">
-                        <div className="flex items-center justify-end gap-2">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              openAdjustment(product, "add")
-                            }
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 px-3 py-2 text-xs font-medium text-emerald-700 transition hover:bg-emerald-50"
-                          >
-                            <Plus size={14} />
-                            যোগ করুন
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() =>
-                              openAdjustment(product, "remove")
-                            }
-                            disabled={product.stock_qty === 0}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3 py-2 text-xs font-medium text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
-                          >
-                            <Minus size={14} />
-                            কমান
-                          </button>
-                        </div>
-                      </td>
+            {loading ? (
+              <div className="flex min-h-56 items-center justify-center gap-3 text-sm text-gray-500">
+                <Loader2 size={20} className="animate-spin" />
+                ইনভেন্টরি লোড হচ্ছে...
+              </div>
+            ) : filteredProducts.length === 0 ? (
+              <div className="flex min-h-56 flex-col items-center justify-center px-5 text-center">
+                <Package size={32} className="text-gray-300" />
+                <p className="mt-3 font-medium text-gray-700">
+                  কোনো পণ্য পাওয়া যায়নি
+                </p>
+                <p className="mt-1 text-sm text-gray-500">
+                  অন্য কোনো নাম দিয়ে খুঁজুন অথবা ফিল্টার পরিবর্তন করুন।
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[850px] text-left text-sm">
+                  <thead className="bg-gray-50 text-xs tracking-wide text-gray-500">
+                    <tr>
+                      <th className="px-5 py-3.5 font-medium">পণ্যের নাম</th>
+                      <th className="px-5 py-3.5 font-medium">মূল্য</th>
+                      <th className="px-5 py-3.5 font-medium">বর্তমান স্টক</th>
+                      <th className="px-5 py-3.5 font-medium">কম স্টকের সীমা</th>
+                      <th className="px-5 py-3.5 font-medium">অবস্থা</th>
+                      <th className="px-5 py-3.5 text-right font-medium">
+                        কার্যক্রম
+                      </th>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+                  </thead>
 
-      {/* Inventory history */}
-      <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">
-        <div className="flex items-center gap-3 border-b border-gray-100 p-5">
-          <div className="rounded-lg bg-gray-100 p-2 text-gray-600">
-            <History size={19} />
-          </div>
-          <div>
-            <h2 className="font-semibold text-gray-900">
-              সাম্প্রতিক স্টক পরিবর্তনের ইতিহাস
-            </h2>
-            <p className="mt-1 text-sm text-gray-500">
-              সর্বশেষ ৩০টি স্টক পরিবর্তনের তথ্য।
-            </p>
-          </div>
+                  <tbody className="divide-y divide-gray-100">
+                    {filteredProducts.map((product) => {
+                      const status = getStockStatus(product);
+
+                      return (
+                        <tr
+                          key={product.id}
+                          className="transition hover:bg-gray-50/70"
+                        >
+                          <td className="px-5 py-4">
+                            <div className="font-medium text-gray-900">
+                              {product.name_bn}
+                            </div>
+                            <div className="mt-1 text-xs text-gray-500">
+                              {product.model || "মডেল উল্লেখ নেই"}
+                            </div>
+                          </td>
+
+                          <td className="whitespace-nowrap px-5 py-4 text-gray-700">
+                            {money(Number(product.price))}
+                          </td>
+
+                          <td className="px-5 py-4">
+                            <span
+                              className={`font-semibold ${
+                                product.stock_qty === 0
+                                  ? "text-red-600"
+                                  : product.stock_qty <=
+                                      product.low_stock_threshold
+                                    ? "text-amber-600"
+                                    : "text-gray-900"
+                              }`}
+                            >
+                              {number(product.stock_qty)}
+                            </span>
+                            <span className="ml-1 text-xs text-gray-400">
+                              টি
+                            </span>
+                          </td>
+
+                          <td className="px-5 py-4 text-gray-600">
+                            {number(product.low_stock_threshold)} টি
+                          </td>
+
+                          <td className="px-5 py-4">
+                            <span
+                              className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${status.className}`}
+                            >
+                              {status.label}
+                            </span>
+                          </td>
+
+                          <td className="px-5 py-4">
+                            <div className="flex items-center justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openAdjustment(product, "add")
+                                }
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 px-3 py-2 text-xs font-medium text-emerald-700 transition hover:bg-emerald-50"
+                              >
+                                <Plus size={14} />
+                                যোগ করুন
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openAdjustment(product, "remove")
+                                }
+                                disabled={product.stock_qty === 0}
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3 py-2 text-xs font-medium text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
+                              >
+                                <Minus size={14} />
+                                কমান
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          {/* স্টক পরিবর্তনের ইতিহাস */}
+          <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+            <div className="flex items-center gap-3 border-b border-gray-100 p-5">
+              <div className="rounded-lg bg-gray-100 p-2 text-gray-600">
+                <History size={19} />
+              </div>
+              <div>
+                <h2 className="font-semibold text-gray-900">
+                  সাম্প্রতিক স্টক পরিবর্তনের ইতিহাস
+                </h2>
+                <p className="mt-1 text-sm text-gray-500">
+                  সর্বশেষ ৩০টি স্টক পরিবর্তনের তথ্য।
+                </p>
+              </div>
+            </div>
+
+            {loading ? (
+              <div className="flex min-h-32 items-center justify-center text-sm text-gray-500">
+                পরিবর্তনের তথ্য লোড হচ্ছে...
+              </div>
+            ) : logs.length === 0 ? (
+              <div className="flex min-h-32 flex-col items-center justify-center text-center">
+                <History size={28} className="text-gray-300" />
+                <p className="mt-2 text-sm text-gray-500">
+                  এখনো কোনো স্টক পরিবর্তনের তথ্য নেই।
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[650px] text-left text-sm">
+                  <thead className="bg-gray-50 text-xs tracking-wide text-gray-500">
+                    <tr>
+                      <th className="px-5 py-3 font-medium">পণ্যের নাম</th>
+                      <th className="px-5 py-3 font-medium">পরিবর্তন</th>
+                      <th className="px-5 py-3 font-medium">কারণ</th>
+                      <th className="px-5 py-3 font-medium">তারিখ ও সময়</th>
+                    </tr>
+                  </thead>
+
+                  <tbody className="divide-y divide-gray-100">
+                    {logs.map((log) => (
+                      <tr key={log.id}>
+                        <td className="px-5 py-4">
+                          <div className="font-medium text-gray-900">
+                            {log.products?.name_bn ?? "মুছে ফেলা পণ্য"}
+                          </div>
+                          {log.products?.model && (
+                            <div className="mt-1 text-xs text-gray-500">
+                              {log.products.model}
+                            </div>
+                          )}
+                        </td>
+
+                        <td className="px-5 py-4">
+                          <span
+                            className={`inline-flex items-center gap-1 font-semibold ${
+                              log.delta > 0
+                                ? "text-emerald-600"
+                                : "text-red-600"
+                            }`}
+                          >
+                            {log.delta > 0 ? (
+                              <ArrowUpFromLine size={15} />
+                            ) : (
+                              <ArrowDownToLine size={15} />
+                            )}
+                            {log.delta > 0 ? "+" : ""}
+                            {number(log.delta)}
+                          </span>
+                        </td>
+
+                        <td className="px-5 py-4 text-gray-600">
+                          {log.reason}
+                        </td>
+
+                        <td className="whitespace-nowrap px-5 py-4 text-gray-500">
+                          {dateTime(log.created_at)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
         </div>
+      </div>
 
-        {loading ? (
-          <div className="flex min-h-32 items-center justify-center text-sm text-gray-500">
-            পরিবর্তনের তথ্য লোড হচ্ছে...
-          </div>
-        ) : logs.length === 0 ? (
-          <div className="flex min-h-32 flex-col items-center justify-center text-center">
-            <History size={28} className="text-gray-300" />
-            <p className="mt-2 text-sm text-gray-500">
-              এখনো কোনো স্টক পরিবর্তনের তথ্য নেই।
-            </p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[650px] text-left text-sm">
-              <thead className="bg-gray-50 text-xs tracking-wide text-gray-500">
-                <tr>
-                  <th className="px-5 py-3 font-medium">পণ্যের নাম</th>
-                  <th className="px-5 py-3 font-medium">পরিবর্তন</th>
-                  <th className="px-5 py-3 font-medium">কারণ</th>
-                  <th className="px-5 py-3 font-medium">তারিখ ও সময়</th>
-                </tr>
-              </thead>
-
-              <tbody className="divide-y divide-gray-100">
-                {logs.map((log) => (
-                  <tr key={log.id}>
-                    <td className="px-5 py-4">
-                      <div className="font-medium text-gray-900">
-                        {log.products?.name_bn ?? "মুছে ফেলা পণ্য"}
-                      </div>
-                      {log.products?.model && (
-                        <div className="mt-1 text-xs text-gray-500">
-                          {log.products.model}
-                        </div>
-                      )}
-                    </td>
-
-                    <td className="px-5 py-4">
-                      <span
-                        className={`inline-flex items-center gap-1 font-semibold ${
-                          log.delta > 0
-                            ? "text-emerald-600"
-                            : "text-red-600"
-                        }`}
-                      >
-                        {log.delta > 0 ? (
-                          <ArrowUpFromLine size={15} />
-                        ) : (
-                          <ArrowDownToLine size={15} />
-                        )}
-                        {log.delta > 0 ? "+" : ""}
-                        {number(log.delta)}
-                      </span>
-                    </td>
-
-                    <td className="px-5 py-4 text-gray-600">
-                      {log.reason}
-                    </td>
-
-                    <td className="whitespace-nowrap px-5 py-4 text-gray-500">
-                      {dateTime(log.created_at)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-
-      {/* Stock adjustment modal */}
+      {/* স্টক পরিবর্তনের মডাল */}
       {selectedProduct && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
@@ -746,30 +786,6 @@ function InventoryPage() {
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-function StatCard({
-  title,
-  value,
-  icon,
-  iconClass,
-}: {
-  title: string;
-  value: string;
-  icon: React.ReactNode;
-  iconClass: string;
-}) {
-  return (
-    <div className="rounded-xl border border-gray-200 bg-white p-5">
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-gray-500">{title}</p>
-        <div className={`rounded-lg p-2.5 ${iconClass}`}>{icon}</div>
-      </div>
-      <p className="mt-3 text-2xl font-bold tracking-tight text-gray-900">
-        {value}
-      </p>
     </div>
   );
 }
