@@ -1,7 +1,6 @@
 
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { ReactNode } from "react";
 import {
   Search,
   Users,
@@ -15,8 +14,13 @@ import {
   MapPin,
   CalendarDays,
   UserRound,
+  Menu,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+
+import AdminHeader from "@/components/admin/AdminHeader";
+import AdminSidebar from "@/components/admin/AdminSidebar";
+import AdminStats from "@/components/admin/AdminStats";
 
 export const Route = createFileRoute("/admin/customers")({
   component: CustomersPage,
@@ -65,8 +69,7 @@ const money = (amount: number) =>
     maximumFractionDigits: 0,
   }).format(amount || 0);
 
-const number = (value: number) =>
-  value.toLocaleString("bn-BD");
+const number = (value: number) => value.toLocaleString("bn-BD");
 
 const date = (value: string) =>
   new Date(value).toLocaleDateString("bn-BD", {
@@ -153,6 +156,7 @@ function buildCustomers(
         totalSpent: 0,
         isRegistered: false,
       };
+
       customers.set(key, customer);
     }
 
@@ -204,6 +208,9 @@ function CustomersPage() {
   const [selectedCustomer, setSelectedCustomer] =
     useState<Customer | null>(null);
 
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+
   const fetchCustomers = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -234,6 +241,7 @@ function CustomersPage() {
       );
     } catch (err) {
       console.error("Failed to load customers:", err);
+
       setError(
         err instanceof Error
           ? err.message
@@ -281,205 +289,264 @@ function CustomersPage() {
     [customers]
   );
 
+  const statItems = [
+    {
+      title: "মোট গ্রাহক",
+      value: number(stats.total),
+      icon: Users,
+      iconColor: "text-blue-600",
+      iconBackground: "bg-blue-50",
+      description: "নিবন্ধিত ও অতিথি গ্রাহক",
+    },
+    {
+      title: "নিবন্ধিত গ্রাহক",
+      value: number(stats.registered),
+      icon: UserRound,
+      iconColor: "text-indigo-600",
+      iconBackground: "bg-indigo-50",
+      description: "অ্যাকাউন্টধারী গ্রাহক",
+    },
+    {
+      title: "অর্ডার করেছেন",
+      value: number(stats.buyers),
+      icon: ShoppingBag,
+      iconColor: "text-green-600",
+      iconBackground: "bg-green-50",
+      description: "কমপক্ষে একটি অর্ডার রয়েছে",
+    },
+    {
+      title: "গ্রাহকদের মোট খরচ",
+      value: money(stats.revenue),
+      icon: Wallet,
+      iconColor: "text-amber-600",
+      iconBackground: "bg-amber-50",
+      description: "বাতিল অর্ডার বাদে",
+    },
+  ];
+
   return (
-    <div className="space-y-6 pb-10">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">
-            গ্রাহক ব্যবস্থাপনা
-          </h1>
-          <p className="mt-1 text-sm text-gray-500">
-            নিবন্ধিত গ্রাহক এবং অতিথি ক্রেতাদের তথ্য ও অর্ডার পরিচালনা করুন।
-          </p>
-        </div>
+    <div className="min-h-screen bg-gray-50 lg:flex">
+      <AdminSidebar
+        collapsed={sidebarCollapsed}
+        onToggle={() => setSidebarCollapsed((prev) => !prev)}
+        mobileOpen={mobileSidebarOpen}
+        onMobileClose={() => setMobileSidebarOpen(false)}
+      />
 
-        <button
-          onClick={fetchCustomers}
-          disabled={loading}
-          className="inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-        >
-          <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
-          আবার লোড করুন
-        </button>
-      </div>
+      <main className="min-w-0 flex-1">
+        <div className="space-y-6 p-4 pb-10 sm:p-6 lg:p-8">
+          <AdminHeader
+            title="গ্রাহক ব্যবস্থাপনা"
+            description="নিবন্ধিত গ্রাহক এবং অতিথি ক্রেতাদের তথ্য ও অর্ডার পরিচালনা করুন।"
+            actions={
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setMobileSidebarOpen(true)}
+                  className="inline-flex items-center justify-center rounded-xl border border-gray-200 bg-white p-2.5 text-gray-600 hover:bg-gray-50 lg:hidden"
+                  aria-label="মেনু খুলুন"
+                >
+                  <Menu size={18} />
+                </button>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          title="মোট গ্রাহক"
-          value={number(stats.total)}
-          icon={<Users size={20} />}
-        />
-        <StatCard
-          title="নিবন্ধিত গ্রাহক"
-          value={number(stats.registered)}
-          icon={<UserRound size={20} />}
-        />
-        <StatCard
-          title="অর্ডার করেছেন"
-          value={number(stats.buyers)}
-          icon={<ShoppingBag size={20} />}
-        />
-        <StatCard
-          title="গ্রাহকদের মোট খরচ"
-          value={money(stats.revenue)}
-          icon={<Wallet size={20} />}
-        />
-      </div>
+                <button
+                  onClick={fetchCustomers}
+                  disabled={loading}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                >
+                  <RefreshCw
+                    size={16}
+                    className={loading ? "animate-spin" : ""}
+                  />
+                  আবার লোড করুন
+                </button>
+              </div>
+            }
+          />
 
-      <div className="rounded-2xl border border-gray-200 bg-white">
-        <div className="flex flex-col gap-3 border-b border-gray-100 p-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="relative w-full lg:max-w-sm">
-            <Search
-              size={17}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
-            />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="নাম, ইমেইল, ফোন বা অর্ডার নম্বর দিয়ে খুঁজুন..."
-              className="w-full rounded-xl border border-gray-200 py-2.5 pl-10 pr-4 text-sm outline-none focus:border-gray-400"
-            />
-          </div>
+          <AdminStats stats={statItems} loading={loading} />
 
-          <div className="flex flex-wrap gap-2">
-            {[
-              ["all", "সব গ্রাহক"],
-              ["registered", "নিবন্ধিত"],
-              ["guest", "অতিথি ক্রেতা"],
-              ["buyers", "অর্ডার করেছেন"],
-            ].map(([value, label]) => (
-              <button
-                key={value}
-                onClick={() => setFilter(value)}
-                className={`rounded-lg px-3 py-2 text-sm font-medium transition ${
-                  filter === value
-                    ? "bg-gray-900 text-white"
-                    : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
+          <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white">
+            <div className="flex flex-col gap-3 border-b border-gray-100 p-4 lg:flex-row lg:items-center lg:justify-between">
+              <div className="relative w-full lg:max-w-sm">
+                <Search
+                  size={17}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+                />
 
-        {error && (
-          <div className="m-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-            <p className="font-semibold">গ্রাহকদের তথ্য লোড করা যায়নি</p>
-            <p className="mt-1">{error}</p>
-            <button
-              onClick={fetchCustomers}
-              className="mt-3 font-semibold underline"
-            >
-              আবার চেষ্টা করুন
-            </button>
-          </div>
-        )}
+                <input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="নাম, ইমেইল, ফোন বা অর্ডার নম্বর দিয়ে খুঁজুন..."
+                  className="w-full rounded-xl border border-gray-200 py-2.5 pl-10 pr-4 text-sm outline-none focus:border-gray-400"
+                />
+              </div>
 
-        {loading ? (
-          <div className="flex justify-center py-16">
-            <RefreshCw className="animate-spin text-gray-400" size={24} />
-          </div>
-        ) : !error && filteredCustomers.length === 0 ? (
-          <div className="px-4 py-16 text-center">
-            <Users className="mx-auto mb-3 text-gray-300" size={36} />
-            <p className="font-medium text-gray-700">
-              কোনো গ্রাহক পাওয়া যায়নি
-            </p>
-            <p className="mt-1 text-sm text-gray-400">
-              সার্চের শব্দ অথবা ফিল্টার পরিবর্তন করে দেখুন।
-            </p>
-          </div>
-        ) : !error ? (
-          <>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[850px] text-left">
-                <thead className="bg-gray-50 text-xs tracking-wide text-gray-500">
-                  <tr>
-                    <th className="px-5 py-4 font-semibold">গ্রাহক</th>
-                    <th className="px-5 py-4 font-semibold">যোগাযোগ</th>
-                    <th className="px-5 py-4 font-semibold">ধরন</th>
-                    <th className="px-5 py-4 font-semibold">অর্ডার</th>
-                    <th className="px-5 py-4 font-semibold">মোট খরচ</th>
-                    <th className="px-5 py-4 font-semibold">যোগদানের তারিখ</th>
-                    <th className="px-5 py-4 text-right font-semibold">
-                      কার্যক্রম
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {filteredCustomers.map((customer) => (
-                    <tr
-                      key={customer.id}
-                      className="transition hover:bg-gray-50"
-                    >
-                      <td className="px-5 py-4">
-                        <div className="flex items-center gap-3">
-                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 font-semibold text-gray-600">
-                            {customer.name.charAt(0).toUpperCase()}
-                          </div>
-                          <div>
-                            <p className="font-semibold text-gray-900">
-                              {customer.name}
+              <div className="flex flex-wrap gap-2">
+                {[
+                  ["all", "সব গ্রাহক"],
+                  ["registered", "নিবন্ধিত"],
+                  ["guest", "অতিথি ক্রেতা"],
+                  ["buyers", "অর্ডার করেছেন"],
+                ].map(([value, label]) => (
+                  <button
+                    key={value}
+                    onClick={() => setFilter(value)}
+                    className={`rounded-lg px-3 py-2 text-sm font-medium transition ${
+                      filter === value
+                        ? "bg-gray-900 text-white"
+                        : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {error && (
+              <div className="m-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                <p className="font-semibold">
+                  গ্রাহকদের তথ্য লোড করা যায়নি
+                </p>
+                <p className="mt-1">{error}</p>
+
+                <button
+                  onClick={fetchCustomers}
+                  className="mt-3 font-semibold underline"
+                >
+                  আবার চেষ্টা করুন
+                </button>
+              </div>
+            )}
+
+            {loading ? (
+              <div className="flex justify-center py-16">
+                <RefreshCw
+                  className="animate-spin text-gray-400"
+                  size={24}
+                />
+              </div>
+            ) : !error && filteredCustomers.length === 0 ? (
+              <div className="px-4 py-16 text-center">
+                <Users
+                  className="mx-auto mb-3 text-gray-300"
+                  size={36}
+                />
+
+                <p className="font-medium text-gray-700">
+                  কোনো গ্রাহক পাওয়া যায়নি
+                </p>
+
+                <p className="mt-1 text-sm text-gray-400">
+                  সার্চের শব্দ অথবা ফিল্টার পরিবর্তন করে দেখুন।
+                </p>
+              </div>
+            ) : !error ? (
+              <>
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[850px] text-left">
+                    <thead className="bg-gray-50 text-xs tracking-wide text-gray-500">
+                      <tr>
+                        <th className="px-5 py-4 font-semibold">গ্রাহক</th>
+                        <th className="px-5 py-4 font-semibold">যোগাযোগ</th>
+                        <th className="px-5 py-4 font-semibold">ধরন</th>
+                        <th className="px-5 py-4 font-semibold">অর্ডার</th>
+                        <th className="px-5 py-4 font-semibold">মোট খরচ</th>
+                        <th className="px-5 py-4 font-semibold">
+                          যোগদানের তারিখ
+                        </th>
+                        <th className="px-5 py-4 text-right font-semibold">
+                          কার্যক্রম
+                        </th>
+                      </tr>
+                    </thead>
+
+                    <tbody className="divide-y divide-gray-100">
+                      {filteredCustomers.map((customer) => (
+                        <tr
+                          key={customer.id}
+                          className="transition hover:bg-gray-50"
+                        >
+                          <td className="px-5 py-4">
+                            <div className="flex items-center gap-3">
+                              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 font-semibold text-gray-600">
+                                {customer.name.charAt(0).toUpperCase()}
+                              </div>
+
+                              <div>
+                                <p className="font-semibold text-gray-900">
+                                  {customer.name}
+                                </p>
+
+                                <p className="text-xs text-gray-400">
+                                  {customer.isRegistered
+                                    ? "অ্যাকাউন্টধারী গ্রাহক"
+                                    : "অতিথি ক্রেতা"}
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+
+                          <td className="px-5 py-4">
+                            <p className="text-sm text-gray-700">
+                              {customer.phone || "—"}
                             </p>
-                            <p className="text-xs text-gray-400">
+
+                            <p className="mt-1 text-xs text-gray-400">
+                              {customer.email || "ইমেইল দেওয়া হয়নি"}
+                            </p>
+                          </td>
+
+                          <td className="px-5 py-4">
+                            <span
+                              className={`rounded-full px-2.5 py-1 text-xs font-medium ${
+                                customer.isRegistered
+                                  ? "bg-blue-50 text-blue-700"
+                                  : "bg-gray-100 text-gray-600"
+                              }`}
+                            >
                               {customer.isRegistered
-                                ? "অ্যাকাউন্টধারী গ্রাহক"
-                                : "অতিথি ক্রেতা"}
-                            </p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-5 py-4">
-                        <p className="text-sm text-gray-700">
-                          {customer.phone || "—"}
-                        </p>
-                        <p className="mt-1 text-xs text-gray-400">
-                          {customer.email || "ইমেইল দেওয়া হয়নি"}
-                        </p>
-                      </td>
-                      <td className="px-5 py-4">
-                        <span
-                          className={`rounded-full px-2.5 py-1 text-xs font-medium ${
-                            customer.isRegistered
-                              ? "bg-blue-50 text-blue-700"
-                              : "bg-gray-100 text-gray-600"
-                          }`}
-                        >
-                          {customer.isRegistered ? "নিবন্ধিত" : "অতিথি"}
-                        </span>
-                      </td>
-                      <td className="px-5 py-4 text-sm font-medium text-gray-700">
-                        {number(customer.orders.length)}
-                      </td>
-                      <td className="px-5 py-4 text-sm font-semibold text-gray-900">
-                        {money(customer.totalSpent)}
-                      </td>
-                      <td className="px-5 py-4 text-sm text-gray-500">
-                        {date(customer.joinedAt)}
-                      </td>
-                      <td className="px-5 py-4 text-right">
-                        <button
-                          onClick={() => setSelectedCustomer(customer)}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-100"
-                        >
-                          <Eye size={14} />
-                          বিস্তারিত
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                                ? "নিবন্ধিত"
+                                : "অতিথি"}
+                            </span>
+                          </td>
 
-            <div className="border-t border-gray-100 px-5 py-4 text-sm text-gray-500">
-              মোট {number(customers.length)} জন গ্রাহকের মধ্যে{" "}
-              {number(filteredCustomers.length)} জন দেখানো হচ্ছে
-            </div>
-          </>
-        ) : null}
-      </div>
+                          <td className="px-5 py-4 text-sm font-medium text-gray-700">
+                            {number(customer.orders.length)}
+                          </td>
+
+                          <td className="px-5 py-4 text-sm font-semibold text-gray-900">
+                            {money(customer.totalSpent)}
+                          </td>
+
+                          <td className="px-5 py-4 text-sm text-gray-500">
+                            {date(customer.joinedAt)}
+                          </td>
+
+                          <td className="px-5 py-4 text-right">
+                            <button
+                              onClick={() => setSelectedCustomer(customer)}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-100"
+                            >
+                              <Eye size={14} />
+                              বিস্তারিত
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="border-t border-gray-100 px-5 py-4 text-sm text-gray-500">
+                  মোট {number(customers.length)} জন গ্রাহকের মধ্যে{" "}
+                  {number(filteredCustomers.length)} জন দেখানো হচ্ছে
+                </div>
+              </>
+            ) : null}
+          </div>
+        </div>
+      </main>
 
       {selectedCustomer && (
         <CustomerDrawer
@@ -487,28 +554,6 @@ function CustomersPage() {
           onClose={() => setSelectedCustomer(null)}
         />
       )}
-    </div>
-  );
-}
-
-function StatCard({
-  title,
-  value,
-  icon,
-}: {
-  title: string;
-  value: string;
-  icon: ReactNode;
-}) {
-  return (
-    <div className="rounded-2xl border border-gray-200 bg-white p-5">
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-gray-500">{title}</p>
-        <div className="rounded-xl bg-gray-100 p-2.5 text-gray-600">
-          {icon}
-        </div>
-      </div>
-      <p className="mt-3 text-2xl font-bold text-gray-900">{value}</p>
     </div>
   );
 }
@@ -536,10 +581,12 @@ function CustomerDrawer({
             <h2 className="text-lg font-bold text-gray-900">
               গ্রাহকের বিস্তারিত
             </h2>
+
             <p className="text-sm text-gray-500">
               গ্রাহকের প্রোফাইল ও অর্ডারের তথ্য
             </p>
           </div>
+
           <button
             onClick={onClose}
             aria-label="বন্ধ করুন"
@@ -554,10 +601,12 @@ function CustomerDrawer({
             <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gray-100 text-2xl font-bold text-gray-600">
               {customer.name.charAt(0).toUpperCase()}
             </div>
+
             <div>
               <h3 className="text-xl font-bold text-gray-900">
                 {customer.name}
               </h3>
+
               <span
                 className={`mt-1 inline-block rounded-full px-2.5 py-1 text-xs font-medium ${
                   customer.isRegistered
@@ -579,6 +628,7 @@ function CustomerDrawer({
                 {number(customer.orders.length)}
               </p>
             </div>
+
             <div className="rounded-xl bg-gray-50 p-4">
               <p className="text-xs text-gray-500">মোট খরচ</p>
               <p className="mt-1 text-xl font-bold text-gray-900">
@@ -591,17 +641,20 @@ function CustomerDrawer({
             <h4 className="mb-3 font-semibold text-gray-900">
               যোগাযোগের তথ্য
             </h4>
+
             <div className="space-y-3 rounded-xl border border-gray-100 p-4">
               <InfoRow
                 icon={<Phone size={16} />}
                 label="ফোন নম্বর"
                 value={customer.phone || "দেওয়া হয়নি"}
               />
+
               <InfoRow
                 icon={<Mail size={16} />}
                 label="ইমেইল"
                 value={customer.email || "দেওয়া হয়নি"}
               />
+
               <InfoRow
                 icon={<CalendarDays size={16} />}
                 label="যোগদানের তারিখ"
@@ -615,12 +668,22 @@ function CustomerDrawer({
               <h4 className="mb-3 font-semibold text-gray-900">
                 সর্বশেষ ডেলিভারির ঠিকানা
               </h4>
+
               <div className="flex gap-3 rounded-xl border border-gray-100 p-4">
-                <MapPin size={17} className="mt-0.5 shrink-0 text-gray-400" />
+                <MapPin
+                  size={17}
+                  className="mt-0.5 shrink-0 text-gray-400"
+                />
+
                 <div className="text-sm text-gray-600">
                   <p>{latestOrder.address}</p>
+
                   <p className="mt-1 text-xs text-gray-400">
-                    {[latestOrder.area, latestOrder.district, latestOrder.division]
+                    {[
+                      latestOrder.area,
+                      latestOrder.district,
+                      latestOrder.division,
+                    ]
                       .filter(Boolean)
                       .join(", ")}
                   </p>
@@ -631,7 +694,10 @@ function CustomerDrawer({
 
           <section>
             <div className="mb-3 flex items-center justify-between">
-              <h4 className="font-semibold text-gray-900">অর্ডারের ইতিহাস</h4>
+              <h4 className="font-semibold text-gray-900">
+                অর্ডারের ইতিহাস
+              </h4>
+
               <span className="text-xs text-gray-400">
                 {number(customer.orders.length)}টি অর্ডার
               </span>
@@ -643,6 +709,7 @@ function CustomerDrawer({
                   className="mx-auto mb-2 text-gray-300"
                   size={28}
                 />
+
                 <p className="text-sm text-gray-500">
                   এখনো কোনো অর্ডার নেই
                 </p>
@@ -659,14 +726,17 @@ function CustomerDrawer({
                         <p className="font-semibold text-gray-900">
                           অর্ডার #{order.order_number}
                         </p>
+
                         <p className="mt-1 text-xs text-gray-400">
                           {date(order.created_at)}
                         </p>
                       </div>
+
                       <p className="font-bold text-gray-900">
                         {money(order.total)}
                       </p>
                     </div>
+
                     <div className="mt-3 flex flex-wrap gap-2">
                       <span
                         className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusStyle(
@@ -675,6 +745,7 @@ function CustomerDrawer({
                       >
                         {orderStatusLabels[order.status] || order.status}
                       </span>
+
                       <span
                         className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusStyle(
                           order.payment_status
@@ -710,15 +781,17 @@ function InfoRow({
   label,
   value,
 }: {
-  icon: ReactNode;
+  icon: React.ReactNode;
   label: string;
   value: string;
 }) {
   return (
     <div className="flex items-start gap-3">
       <span className="mt-0.5 text-gray-400">{icon}</span>
+
       <div className="min-w-0">
         <p className="text-xs text-gray-400">{label}</p>
+
         <p className="break-words text-sm font-medium text-gray-700">
           {value}
         </p>
