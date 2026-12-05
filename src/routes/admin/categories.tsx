@@ -23,9 +23,14 @@ import {
   Eye,
   EyeOff,
   GripVertical,
+  Menu,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+
+import AdminHeader from "@/components/admin/AdminHeader";
+import AdminSidebar from "@/components/admin/AdminSidebar";
+import AdminStats from "@/components/admin/AdminStats";
 
 export const Route = createFileRoute("/admin/categories")({
   component: AdminCategories,
@@ -64,6 +69,7 @@ const EMPTY_FORM: CategoryForm = {
 function AdminCategories() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [search, setSearch] = useState("");
@@ -76,42 +82,56 @@ function AdminCategories() {
 
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [updatingStatus, setUpdatingStatus] = useState<string | null>(null);
 
-  const loadCategories = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
-    try {
-      const { data, error } = await supabase
-        .from("categories")
-        .select(`
-          id,
-          slug,
-          name_bn,
-          icon,
-          image_url,
-          sort_order,
-          is_active,
-          created_at,
-          products(count)
-        `)
-        .order("sort_order", { ascending: true });
+  const loadCategories = useCallback(
+    async (showRefresh = false) => {
+      if (showRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
 
-      if (error) throw error;
+      setError(null);
 
-      setCategories((data ?? []) as Category[]);
-    } catch (err) {
-      console.error("Categories loading failed:", err);
+      try {
+        const { data, error } = await supabase
+          .from("categories")
+          .select(`
+            id,
+            slug,
+            name_bn,
+            icon,
+            image_url,
+            sort_order,
+            is_active,
+            created_at,
+            products(count)
+          `)
+          .order("sort_order", { ascending: true });
 
-      setError(
-        err instanceof Error
-          ? err.message
-          : "ক্যাটাগরির তথ্য লোড করা যায়নি।"
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+        if (error) throw error;
+
+        setCategories((data ?? []) as Category[]);
+      } catch (err) {
+        console.error("Categories loading failed:", err);
+
+        const message =
+          err instanceof Error
+            ? err.message
+            : "ক্যাটাগরির তথ্য লোড করা যায়নি।";
+
+        setError(message);
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     void loadCategories();
@@ -141,34 +161,40 @@ function AdminCategories() {
     0
   );
 
-  const summary = [
+  const activeCategories = categories.filter(
+    (category) => category.is_active
+  ).length;
+
+  const inactiveCategories = categories.length - activeCategories;
+
+  const stats = [
     {
-      label: "মোট ক্যাটাগরি",
-      value: categories.length,
+      title: "মোট ক্যাটাগরি",
+      value: categories.length.toLocaleString("bn-BD"),
       icon: Tag,
-      color: "text-blue-600",
-      bg: "bg-blue-50",
+      iconColor: "text-blue-600",
+      iconBackground: "bg-blue-50",
     },
     {
-      label: "সক্রিয় ক্যাটাগরি",
-      value: categories.filter((c) => c.is_active).length,
+      title: "সক্রিয় ক্যাটাগরি",
+      value: activeCategories.toLocaleString("bn-BD"),
       icon: Eye,
-      color: "text-green-600",
-      bg: "bg-green-50",
+      iconColor: "text-green-600",
+      iconBackground: "bg-green-50",
     },
     {
-      label: "নিষ্ক্রিয় ক্যাটাগরি",
-      value: categories.filter((c) => !c.is_active).length,
+      title: "নিষ্ক্রিয় ক্যাটাগরি",
+      value: inactiveCategories.toLocaleString("bn-BD"),
       icon: EyeOff,
-      color: "text-gray-600",
-      bg: "bg-gray-100",
+      iconColor: "text-gray-600",
+      iconBackground: "bg-gray-100",
     },
     {
-      label: "মোট পণ্য",
-      value: totalProducts,
+      title: "মোট পণ্য",
+      value: totalProducts.toLocaleString("bn-BD"),
       icon: Package,
-      color: "text-purple-600",
-      bg: "bg-purple-50",
+      iconColor: "text-purple-600",
+      iconBackground: "bg-purple-50",
     },
   ];
 
@@ -278,7 +304,7 @@ function AdminCategories() {
       }
 
       setModalOpen(false);
-      await loadCategories();
+      await loadCategories(true);
     } catch (err) {
       console.error("Category save failed:", err);
 
@@ -293,6 +319,8 @@ function AdminCategories() {
   }
 
   async function toggleStatus(category: Category) {
+    setUpdatingStatus(category.id);
+
     try {
       const { error } = await supabase
         .from("categories")
@@ -309,10 +337,12 @@ function AdminCategories() {
           : "ক্যাটাগরি সক্রিয় করা হয়েছে।"
       );
 
-      await loadCategories();
+      await loadCategories(true);
     } catch (err) {
       console.error("Category status update failed:", err);
       toast.error("ক্যাটাগরির অবস্থা পরিবর্তন করা যায়নি।");
+    } finally {
+      setUpdatingStatus(null);
     }
   }
 
@@ -337,7 +367,7 @@ function AdminCategories() {
       if (error) throw error;
 
       toast.success("ক্যাটাগরি মুছে ফেলা হয়েছে।");
-      await loadCategories();
+      await loadCategories(true);
     } catch (err) {
       console.error("Category deletion failed:", err);
 
@@ -351,272 +381,289 @@ function AdminCategories() {
     }
   }
 
-  if (loading) {
-    return (
-      <div className="grid min-h-[70vh] place-items-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="grid min-h-[70vh] place-items-center p-5">
-        <div className="max-w-md text-center">
-          <AlertTriangle className="mx-auto h-10 w-10 text-red-500" />
-
-          <h2 className="mt-3 font-semibold text-[#003135]">
-            ক্যাটাগরির তথ্য লোড করা যায়নি
-          </h2>
-
-          <p className="mt-2 break-words text-sm text-gray-500">
-            {error}
-          </p>
-
-          <button
-            onClick={() => void loadCategories()}
-            className="mt-5 rounded-lg bg-primary px-5 py-2.5 text-sm text-white"
-          >
-            আবার চেষ্টা করুন
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <main className="min-h-screen bg-gray-50 p-4 sm:p-6 lg:p-8">
-      {/* শিরোনাম */}
-      <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-[#003135]">
-            ক্যাটাগরি ব্যবস্থাপনা
-          </h1>
+    <div className="flex min-h-screen bg-gray-50">
+      <AdminSidebar
+        collapsed={sidebarCollapsed}
+        onToggle={() => setSidebarCollapsed((previous) => !previous)}
+        mobileOpen={mobileSidebarOpen}
+        onMobileClose={() => setMobileSidebarOpen(false)}
+      />
 
-          <p className="mt-1 text-sm text-gray-500">
-            আপনার পণ্যের ক্যাটাগরিগুলো তৈরি করুন এবং পরিচালনা করুন।
-          </p>
-        </div>
+      <main className="min-w-0 flex-1">
+        <AdminHeader
+          title="ক্যাটাগরি ব্যবস্থাপনা"
+          description="আপনার পণ্যের ক্যাটাগরিগুলো তৈরি করুন এবং পরিচালনা করুন।"
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setMobileSidebarOpen(true)}
+                className="rounded-lg border bg-white p-2.5 text-gray-600 hover:bg-gray-50 lg:hidden"
+                aria-label="মেনু খুলুন"
+              >
+                <Menu className="h-5 w-5" />
+              </button>
 
-        <div className="flex flex-wrap gap-2">
-          <button
-            onClick={() => void loadCategories()}
-            className="flex items-center gap-2 rounded-lg border bg-white px-4 py-2.5 text-sm font-medium hover:bg-gray-50"
-          >
-            <RefreshCw className="h-4 w-4" />
-            রিফ্রেশ
-          </button>
+              <button
+                type="button"
+                onClick={() => void loadCategories(true)}
+                disabled={refreshing}
+                className="flex items-center gap-2 rounded-lg border bg-white px-3 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+              >
+                <RefreshCw
+                  className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`}
+                />
+                <span className="hidden sm:inline">রিফ্রেশ</span>
+              </button>
 
-          <button
-            onClick={openCreateModal}
-            className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-white hover:opacity-90"
-          >
-            <Plus className="h-4 w-4" />
-            নতুন ক্যাটাগরি
-          </button>
-        </div>
-      </div>
+              <button
+                type="button"
+                onClick={openCreateModal}
+                className="flex items-center gap-2 rounded-lg bg-primary px-3 py-2.5 text-sm font-medium text-white hover:opacity-90"
+              >
+                <Plus className="h-4 w-4" />
+                নতুন ক্যাটাগরি
+              </button>
+            </div>
+          }
+        />
 
-      {/* পরিসংখ্যান */}
-      <div className="mb-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {summary.map((item) => (
-          <div
-            key={item.label}
-            className="rounded-xl border bg-white p-5 shadow-sm"
-          >
-            <div className="flex items-center justify-between">
-              <p className="text-sm text-gray-500">
-                {item.label}
-              </p>
-
-              <div className={`rounded-lg p-3 ${item.bg}`}>
-                <item.icon className={`h-5 w-5 ${item.color}`} />
+        <div className="space-y-6 p-4 sm:p-6 lg:p-8">
+          {error && (
+            <div className="flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-3">
+                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-500" />
+                <div>
+                  <p className="font-medium text-red-800">
+                    ক্যাটাগরির তথ্য লোড করা যায়নি
+                  </p>
+                  <p className="mt-1 break-words text-sm text-red-700">
+                    {error}
+                  </p>
+                </div>
               </div>
+
+              <button
+                type="button"
+                onClick={() => void loadCategories()}
+                className="shrink-0 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700"
+              >
+                আবার চেষ্টা করুন
+              </button>
+            </div>
+          )}
+
+          <AdminStats stats={stats} loading={loading} />
+
+          {/* অনুসন্ধান ও ফিল্টার */}
+          <div className="flex flex-col gap-3 rounded-xl border bg-white p-4 shadow-sm sm:flex-row">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="নাম অথবা স্লাগ দিয়ে ক্যাটাগরি খুঁজুন..."
+                className="w-full rounded-lg border py-2.5 pl-10 pr-4 text-sm outline-none focus:ring-2 focus:ring-primary/30"
+              />
             </div>
 
-            <p className="mt-4 text-2xl font-bold text-[#003135]">
-              {item.value.toLocaleString("bn-BD")}
-            </p>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="rounded-lg border bg-white px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-primary/30"
+            >
+              <option value="all">সব ক্যাটাগরি</option>
+              <option value="active">সক্রিয়</option>
+              <option value="inactive">নিষ্ক্রিয়</option>
+            </select>
           </div>
-        ))}
-      </div>
 
-      {/* অনুসন্ধান ও ফিল্টার */}
-      <div className="mb-5 flex flex-col gap-3 rounded-xl border bg-white p-4 sm:flex-row">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+          {/* ক্যাটাগরি তালিকা */}
+          <section className="overflow-hidden rounded-xl border bg-white shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-4">
+              <div>
+                <h2 className="font-semibold text-[#003135]">
+                  সকল ক্যাটাগরি
+                </h2>
 
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="নাম অথবা স্লাগ দিয়ে ক্যাটাগরি খুঁজুন..."
-            className="w-full rounded-lg border py-2.5 pl-10 pr-4 text-sm outline-none focus:ring-2 focus:ring-primary/30"
-          />
-        </div>
+                <p className="mt-1 text-xs text-gray-500">
+                  মোট {categories.length.toLocaleString("bn-BD")}টির মধ্যে{" "}
+                  {filteredCategories.length.toLocaleString("bn-BD")}টি দেখানো হচ্ছে
+                </p>
+              </div>
 
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="rounded-lg border bg-white px-4 py-2.5 text-sm"
-        >
-          <option value="all">সব ক্যাটাগরি</option>
-          <option value="active">সক্রিয়</option>
-          <option value="inactive">নিষ্ক্রিয়</option>
-        </select>
-      </div>
+              <span className="rounded-full bg-gray-100 px-3 py-1 text-xs text-gray-600">
+                {filteredCategories.length.toLocaleString("bn-BD")}টি ফলাফল
+              </span>
+            </div>
 
-      {/* ক্যাটাগরি তালিকা */}
-      <section className="overflow-hidden rounded-xl border bg-white shadow-sm">
-        <div className="border-b px-5 py-4">
-          <h2 className="font-semibold text-[#003135]">
-            সকল ক্যাটাগরি
-          </h2>
+            {loading ? (
+              <div className="grid min-h-64 place-items-center">
+                <Loader2 className="h-8 w-8 animate-spin text-primary" />
+              </div>
+            ) : filteredCategories.length === 0 ? (
+              <div className="p-12 text-center">
+                <Tag className="mx-auto h-10 w-10 text-gray-300" />
 
-          <p className="mt-1 text-xs text-gray-500">
-            মোট{" "}
-            {categories.length.toLocaleString("bn-BD")}টির মধ্যে{" "}
-            {filteredCategories.length.toLocaleString("bn-BD")}টি দেখানো হচ্ছে
-          </p>
-        </div>
+                <p className="mt-3 font-medium text-gray-600">
+                  কোনো ক্যাটাগরি পাওয়া যায়নি
+                </p>
 
-        {filteredCategories.length === 0 ? (
-          <div className="p-12 text-center">
-            <Tag className="mx-auto h-10 w-10 text-gray-300" />
+                <p className="mt-1 text-sm text-gray-400">
+                  অন্য কিছু লিখে খুঁজুন অথবা নতুন ক্যাটাগরি তৈরি করুন।
+                </p>
 
-            <p className="mt-3 font-medium text-gray-600">
-              কোনো ক্যাটাগরি পাওয়া যায়নি
-            </p>
-
-            <p className="mt-1 text-sm text-gray-400">
-              অন্য কিছু লিখে খুঁজুন অথবা নতুন ক্যাটাগরি তৈরি করুন।
-            </p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[750px] text-left text-sm">
-              <thead className="bg-gray-50 text-gray-500">
-                <tr>
-                  <th className="px-5 py-3 font-medium">
-                    ক্যাটাগরি
-                  </th>
-                  <th className="px-4 py-3 font-medium">
-                    স্লাগ
-                  </th>
-                  <th className="px-4 py-3 font-medium">
-                    পণ্যের সংখ্যা
-                  </th>
-                  <th className="px-4 py-3 font-medium">
-                    প্রদর্শন ক্রম
-                  </th>
-                  <th className="px-4 py-3 font-medium">
-                    অবস্থা
-                  </th>
-                  <th className="px-4 py-3 font-medium">
-                    কার্যক্রম
-                  </th>
-                </tr>
-              </thead>
-
-              <tbody className="divide-y">
-                {filteredCategories.map((category) => (
-                  <tr
-                    key={category.id}
-                    className="hover:bg-gray-50"
+                {categories.length === 0 && (
+                  <button
+                    type="button"
+                    onClick={openCreateModal}
+                    className="mt-4 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-white"
                   >
-                    <td className="px-5 py-4">
-                      <div className="flex items-center gap-3">
-                        {category.image_url ? (
-                          <img
-                            src={category.image_url}
-                            alt={category.name_bn}
-                            className="h-12 w-12 rounded-lg border object-cover"
-                          />
-                        ) : (
-                          <div className="grid h-12 w-12 place-items-center rounded-lg bg-gray-100 text-xl">
-                            {category.icon || (
-                              <ImageIcon className="h-5 w-5 text-gray-400" />
-                            )}
-                          </div>
-                        )}
+                    <Plus className="h-4 w-4" />
+                    প্রথম ক্যাটাগরি তৈরি করুন
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[750px] text-left text-sm">
+                  <thead className="bg-gray-50 text-gray-500">
+                    <tr>
+                      <th className="px-5 py-3 font-medium">
+                        ক্যাটাগরি
+                      </th>
+                      <th className="px-4 py-3 font-medium">
+                        স্লাগ
+                      </th>
+                      <th className="px-4 py-3 font-medium">
+                        পণ্যের সংখ্যা
+                      </th>
+                      <th className="px-4 py-3 font-medium">
+                        প্রদর্শন ক্রম
+                      </th>
+                      <th className="px-4 py-3 font-medium">
+                        অবস্থা
+                      </th>
+                      <th className="px-4 py-3 font-medium">
+                        কার্যক্রম
+                      </th>
+                    </tr>
+                  </thead>
 
-                        <div>
-                          <p className="font-semibold text-[#003135]">
-                            {category.name_bn}
-                          </p>
-
-                          {category.icon && (
-                            <p className="mt-1 text-xs text-gray-400">
-                              আইকন: {category.icon}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                    </td>
-
-                    <td className="px-4 py-4 text-gray-500">
-                      {category.slug}
-                    </td>
-
-                    <td className="px-4 py-4">
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-xs font-medium text-blue-700">
-                        <Package className="h-3.5 w-3.5" />
-                        {(category.products?.[0]?.count ?? 0).toLocaleString("bn-BD")}
-                      </span>
-                    </td>
-
-                    <td className="px-4 py-4">
-                      <span className="inline-flex items-center gap-1 text-gray-600">
-                        <GripVertical className="h-4 w-4 text-gray-400" />
-                        {category.sort_order.toLocaleString("bn-BD")}
-                      </span>
-                    </td>
-
-                    <td className="px-4 py-4">
-                      <button
-                        onClick={() => void toggleStatus(category)}
-                        className={`rounded-full px-3 py-1 text-xs font-medium ${
-                          category.is_active
-                            ? "bg-green-100 text-green-700"
-                            : "bg-gray-100 text-gray-600"
-                        }`}
+                  <tbody className="divide-y">
+                    {filteredCategories.map((category) => (
+                      <tr
+                        key={category.id}
+                        className="hover:bg-gray-50"
                       >
-                        {category.is_active ? "সক্রিয়" : "নিষ্ক্রিয়"}
-                      </button>
-                    </td>
+                        <td className="px-5 py-4">
+                          <div className="flex items-center gap-3">
+                            {category.image_url ? (
+                              <img
+                                src={category.image_url}
+                                alt={category.name_bn}
+                                className="h-12 w-12 rounded-lg border object-cover"
+                              />
+                            ) : (
+                              <div className="grid h-12 w-12 shrink-0 place-items-center rounded-lg bg-gray-100 text-xl">
+                                {category.icon || (
+                                  <ImageIcon className="h-5 w-5 text-gray-400" />
+                                )}
+                              </div>
+                            )}
 
-                    <td className="px-4 py-4">
-                      <div className="flex items-center gap-2">
-                        <button
-                          onClick={() => openEditModal(category)}
-                          title="সম্পাদনা করুন"
-                          aria-label="ক্যাটাগরি সম্পাদনা করুন"
-                          className="rounded-lg border p-2 text-blue-600 hover:bg-blue-50"
-                        >
-                          <Pencil className="h-4 w-4" />
-                        </button>
+                            <div>
+                              <p className="font-semibold text-[#003135]">
+                                {category.name_bn}
+                              </p>
 
-                        <button
-                          onClick={() => void deleteCategory(category)}
-                          disabled={deleting === category.id}
-                          title="মুছে ফেলুন"
-                          aria-label="ক্যাটাগরি মুছে ফেলুন"
-                          className="rounded-lg border p-2 text-red-600 hover:bg-red-50 disabled:opacity-50"
-                        >
-                          {deleting === category.id ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                          ) : (
-                            <Trash2 className="h-4 w-4" />
-                          )}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+                              {category.icon && (
+                                <p className="mt-1 text-xs text-gray-400">
+                                  আইকন: {category.icon}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        </td>
+
+                        <td className="px-4 py-4 text-gray-500">
+                          {category.slug}
+                        </td>
+
+                        <td className="px-4 py-4">
+                          <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-xs font-medium text-blue-700">
+                            <Package className="h-3.5 w-3.5" />
+                            {(category.products?.[0]?.count ?? 0).toLocaleString("bn-BD")}
+                          </span>
+                        </td>
+
+                        <td className="px-4 py-4">
+                          <span className="inline-flex items-center gap-1 text-gray-600">
+                            <GripVertical className="h-4 w-4 text-gray-400" />
+                            {category.sort_order.toLocaleString("bn-BD")}
+                          </span>
+                        </td>
+
+                        <td className="px-4 py-4">
+                          <button
+                            type="button"
+                            onClick={() => void toggleStatus(category)}
+                            disabled={updatingStatus === category.id}
+                            className={`rounded-full px-3 py-1 text-xs font-medium disabled:opacity-50 ${
+                              category.is_active
+                                ? "bg-green-100 text-green-700"
+                                : "bg-gray-100 text-gray-600"
+                            }`}
+                          >
+                            {updatingStatus === category.id ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : category.is_active ? (
+                              "সক্রিয়"
+                            ) : (
+                              "নিষ্ক্রিয়"
+                            )}
+                          </button>
+                        </td>
+
+                        <td className="px-4 py-4">
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(category)}
+                              title="সম্পাদনা করুন"
+                              aria-label="ক্যাটাগরি সম্পাদনা করুন"
+                              className="rounded-lg border p-2 text-blue-600 hover:bg-blue-50"
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => void deleteCategory(category)}
+                              disabled={deleting === category.id}
+                              title="মুছে ফেলুন"
+                              aria-label="ক্যাটাগরি মুছে ফেলুন"
+                              className="rounded-lg border p-2 text-red-600 hover:bg-red-50 disabled:opacity-50"
+                            >
+                              {deleting === category.id ? (
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                              ) : (
+                                <Trash2 className="h-4 w-4" />
+                              )}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </div>
+      </main>
 
       {/* নতুন / সম্পাদনা মডাল */}
       {modalOpen && (
@@ -636,6 +683,7 @@ function AdminCategories() {
               </div>
 
               <button
+                type="button"
                 onClick={() => setModalOpen(false)}
                 disabled={saving}
                 aria-label="বন্ধ করুন"
@@ -646,7 +694,6 @@ function AdminCategories() {
             </div>
 
             <form onSubmit={saveCategory} className="space-y-5 p-5">
-              {/* নাম */}
               <div>
                 <label className="mb-1.5 block text-sm font-medium">
                   ক্যাটাগরির নাম (বাংলা) *
@@ -659,11 +706,10 @@ function AdminCategories() {
                     updateField("name_bn", e.target.value)
                   }
                   placeholder="যেমন: স্মার্টফোন"
-                  className="w-full rounded-lg border px-3 py-2.5 text-sm"
+                  className="w-full rounded-lg border px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-primary/30"
                 />
               </div>
 
-              {/* স্লাগ */}
               <div>
                 <label className="mb-1.5 block text-sm font-medium">
                   ক্যাটাগরি স্লাগ *
@@ -681,7 +727,7 @@ function AdminCategories() {
                     )
                   }
                   placeholder="smartphones"
-                  className="w-full rounded-lg border px-3 py-2.5 text-sm"
+                  className="w-full rounded-lg border px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-primary/30"
                 />
 
                 <p className="mt-1 text-xs text-gray-400">
@@ -690,7 +736,6 @@ function AdminCategories() {
                 </p>
               </div>
 
-              {/* আইকন */}
               <div>
                 <label className="mb-1.5 block text-sm font-medium">
                   ক্যাটাগরি আইকন
@@ -702,7 +747,7 @@ function AdminCategories() {
                     updateField("icon", e.target.value)
                   }
                   placeholder="📱 অথবা Smartphone"
-                  className="w-full rounded-lg border px-3 py-2.5 text-sm"
+                  className="w-full rounded-lg border px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-primary/30"
                 />
 
                 <p className="mt-1 text-xs text-gray-400">
@@ -710,7 +755,6 @@ function AdminCategories() {
                 </p>
               </div>
 
-              {/* ছবি */}
               <div>
                 <label className="mb-1.5 block text-sm font-medium">
                   ক্যাটাগরির ছবির URL
@@ -723,10 +767,10 @@ function AdminCategories() {
                     updateField("image_url", e.target.value)
                   }
                   placeholder="https://example.com/category.jpg"
-                  className="w-full rounded-lg border px-3 py-2.5 text-sm"
+                  className="w-full rounded-lg border px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-primary/30"
                 />
 
-                {form.image_url && (
+                {form.image_url.trim() && (
                   <img
                     src={form.image_url}
                     alt="ক্যাটাগরির ছবির প্রিভিউ"
@@ -741,7 +785,6 @@ function AdminCategories() {
                 )}
               </div>
 
-              {/* প্রদর্শন ক্রম */}
               <div>
                 <label className="mb-1.5 block text-sm font-medium">
                   প্রদর্শন ক্রম
@@ -755,7 +798,7 @@ function AdminCategories() {
                   onChange={(e) =>
                     updateField("sort_order", e.target.value)
                   }
-                  className="w-full rounded-lg border px-3 py-2.5 text-sm"
+                  className="w-full rounded-lg border px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-primary/30"
                 />
 
                 <p className="mt-1 text-xs text-gray-400">
@@ -763,7 +806,6 @@ function AdminCategories() {
                 </p>
               </div>
 
-              {/* সক্রিয় অবস্থা */}
               <label className="flex cursor-pointer items-center gap-3 rounded-lg border p-4">
                 <input
                   type="checkbox"
@@ -785,13 +827,12 @@ function AdminCategories() {
                 </span>
               </label>
 
-              {/* বাটন */}
-              <div className="flex justify-end gap-3 border-t pt-5">
+              <div className="flex flex-col-reverse justify-end gap-3 border-t pt-5 sm:flex-row">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
                   disabled={saving}
-                  className="rounded-lg border px-5 py-2.5 text-sm font-medium hover:bg-gray-50"
+                  className="rounded-lg border px-5 py-2.5 text-sm font-medium hover:bg-gray-50 disabled:opacity-50"
                 >
                   বাতিল
                 </button>
@@ -799,7 +840,7 @@ function AdminCategories() {
                 <button
                   type="submit"
                   disabled={saving}
-                  className="flex items-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-medium text-white disabled:opacity-50"
+                  className="flex items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-medium text-white disabled:opacity-50"
                 >
                   {saving ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -816,6 +857,6 @@ function AdminCategories() {
           </div>
         </div>
       )}
-    </main>
+    </div>
   );
 }
