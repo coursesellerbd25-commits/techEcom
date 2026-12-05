@@ -1,12 +1,11 @@
 
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 import {
   BadgePercent,
   CalendarClock,
   CheckCircle2,
-  Clock3,
   Copy,
   Edit2,
   Loader2,
@@ -53,11 +52,11 @@ type CouponForm = {
 };
 
 type CouponStatus =
-  | "Active"
-  | "Scheduled"
-  | "Expired"
-  | "Usage limit reached"
-  | "Inactive";
+  | "সক্রিয়"
+  | "নির্ধারিত"
+  | "মেয়াদ শেষ"
+  | "ব্যবহারের সীমা শেষ"
+  | "নিষ্ক্রিয়";
 
 const emptyForm: CouponForm = {
   code: "",
@@ -72,22 +71,24 @@ const emptyForm: CouponForm = {
 };
 
 const money = (amount: number) =>
-  new Intl.NumberFormat("en-BD", {
+  new Intl.NumberFormat("bn-BD", {
     style: "currency",
     currency: "BDT",
     maximumFractionDigits: 0,
   }).format(amount);
 
-const formatDate = (value: string | null) => {
-  if (!value) return "Not set";
+const numberFormat = (value: number) =>
+  new Intl.NumberFormat("bn-BD").format(value);
 
-  return new Date(value).toLocaleString("en-BD", {
+const formatDate = (value: string | null) => {
+  if (!value) return "নির্ধারণ করা হয়নি";
+
+  return new Date(value).toLocaleString("bn-BD", {
     dateStyle: "medium",
     timeStyle: "short",
   });
 };
 
-// Convert a database timestamp to a local datetime-local input value.
 const toLocalInput = (value: string | null) => {
   if (!value) return "";
 
@@ -104,38 +105,38 @@ const toLocalInput = (value: string | null) => {
 const getCouponStatus = (coupon: Coupon): CouponStatus => {
   const now = Date.now();
 
-  if (!coupon.is_active) return "Inactive";
+  if (!coupon.is_active) return "নিষ্ক্রিয়";
 
   if (
     coupon.starts_at &&
     new Date(coupon.starts_at).getTime() > now
   ) {
-    return "Scheduled";
+    return "নির্ধারিত";
   }
 
   if (
     coupon.expires_at &&
     new Date(coupon.expires_at).getTime() < now
   ) {
-    return "Expired";
+    return "মেয়াদ শেষ";
   }
 
   if (
     coupon.max_uses !== null &&
     coupon.used_count >= coupon.max_uses
   ) {
-    return "Usage limit reached";
+    return "ব্যবহারের সীমা শেষ";
   }
 
-  return "Active";
+  return "সক্রিয়";
 };
 
 const statusStyles: Record<CouponStatus, string> = {
-  Active: "bg-emerald-50 text-emerald-700",
-  Scheduled: "bg-blue-50 text-blue-700",
-  Expired: "bg-gray-100 text-gray-600",
-  "Usage limit reached": "bg-amber-50 text-amber-700",
-  Inactive: "bg-red-50 text-red-700",
+  সক্রিয়: "bg-emerald-50 text-emerald-700",
+  নির্ধারিত: "bg-blue-50 text-blue-700",
+  "মেয়াদ শেষ": "bg-gray-100 text-gray-600",
+  "ব্যবহারের সীমা শেষ": "bg-amber-50 text-amber-700",
+  নিষ্ক্রিয়: "bg-red-50 text-red-700",
 };
 
 function CouponsPage() {
@@ -169,7 +170,7 @@ function CouponsPage() {
       toast.error(
         error instanceof Error
           ? error.message
-          : "Could not load coupons",
+          : "কুপনের তালিকা লোড করা যায়নি।",
       );
     } finally {
       setLoading(false);
@@ -183,17 +184,17 @@ function CouponsPage() {
 
   const stats = useMemo(() => {
     const active = coupons.filter(
-      (coupon) => getCouponStatus(coupon) === "Active",
+      (coupon) => getCouponStatus(coupon) === "সক্রিয়",
     ).length;
 
     const scheduled = coupons.filter(
-      (coupon) => getCouponStatus(coupon) === "Scheduled",
+      (coupon) => getCouponStatus(coupon) === "নির্ধারিত",
     ).length;
 
     const expired = coupons.filter(
       (coupon) =>
-        getCouponStatus(coupon) === "Expired" ||
-        getCouponStatus(coupon) === "Usage limit reached",
+        getCouponStatus(coupon) === "মেয়াদ শেষ" ||
+        getCouponStatus(coupon) === "ব্যবহারের সীমা শেষ",
     ).length;
 
     const totalUses = coupons.reduce(
@@ -221,12 +222,12 @@ function CouponsPage() {
 
       const matchesStatus =
         statusFilter === "all" ||
-        (statusFilter === "active" && status === "Active") ||
-        (statusFilter === "scheduled" && status === "Scheduled") ||
+        (statusFilter === "active" && status === "সক্রিয়") ||
+        (statusFilter === "scheduled" && status === "নির্ধারিত") ||
         (statusFilter === "expired" &&
-          (status === "Expired" ||
-            status === "Usage limit reached")) ||
-        (statusFilter === "inactive" && status === "Inactive");
+          (status === "মেয়াদ শেষ" ||
+            status === "ব্যবহারের সীমা শেষ")) ||
+        (statusFilter === "inactive" && status === "নিষ্ক্রিয়");
 
       return matchesSearch && matchesStatus;
     });
@@ -285,8 +286,10 @@ function CouponsPage() {
     const code = form.code.trim().toUpperCase();
     const discountValue = Number(form.discount_value);
     const minimumOrder = Number(form.min_order_amount);
+
     const maxUses =
       form.max_uses.trim() === "" ? null : Number(form.max_uses);
+
     const perUserLimit =
       form.per_user_limit.trim() === ""
         ? null
@@ -294,23 +297,23 @@ function CouponsPage() {
 
     if (!/^[A-Z0-9_-]{2,40}$/.test(code)) {
       toast.error(
-        "Coupon code must contain 2–40 letters, numbers, hyphens or underscores.",
+        "কুপন কোডে ২–৪০টি ইংরেজি অক্ষর, সংখ্যা, হাইফেন অথবা আন্ডারস্কোর ব্যবহার করুন।",
       );
       return;
     }
 
     if (!Number.isFinite(discountValue) || discountValue <= 0) {
-      toast.error("Enter a valid discount value greater than zero.");
+      toast.error("সঠিক ছাড়ের পরিমাণ লিখুন।");
       return;
     }
 
     if (form.discount_type === "percent" && discountValue > 100) {
-      toast.error("Percentage discount cannot exceed 100%.");
+      toast.error("শতকরা ছাড় ১০০%-এর বেশি হতে পারবে না।");
       return;
     }
 
     if (!Number.isFinite(minimumOrder) || minimumOrder < 0) {
-      toast.error("Minimum order amount cannot be negative.");
+      toast.error("ন্যূনতম অর্ডারের পরিমাণ সঠিকভাবে লিখুন।");
       return;
     }
 
@@ -318,7 +321,7 @@ function CouponsPage() {
       maxUses !== null &&
       (!Number.isInteger(maxUses) || maxUses < 1)
     ) {
-      toast.error("Maximum uses must be a positive whole number.");
+      toast.error("সর্বোচ্চ ব্যবহারের সংখ্যা কমপক্ষে ১ হতে হবে।");
       return;
     }
 
@@ -326,7 +329,7 @@ function CouponsPage() {
       perUserLimit !== null &&
       (!Number.isInteger(perUserLimit) || perUserLimit < 1)
     ) {
-      toast.error("Per-user limit must be a positive whole number.");
+      toast.error("প্রতি গ্রাহকের ব্যবহারের সীমা কমপক্ষে ১ হতে হবে।");
       return;
     }
 
@@ -336,7 +339,7 @@ function CouponsPage() {
       maxUses < editingCoupon.used_count
     ) {
       toast.error(
-        `Maximum uses cannot be lower than the ${editingCoupon.used_count} uses already recorded.`,
+        `এই কুপনটি ইতোমধ্যে ${numberFormat(editingCoupon.used_count)} বার ব্যবহৃত হয়েছে। সর্বোচ্চ ব্যবহারের সীমা এর চেয়ে কম হতে পারবে না।`,
       );
       return;
     }
@@ -344,6 +347,7 @@ function CouponsPage() {
     const startsAt = form.starts_at
       ? new Date(form.starts_at)
       : null;
+
     const expiresAt = form.expires_at
       ? new Date(form.expires_at)
       : null;
@@ -353,7 +357,7 @@ function CouponsPage() {
       expiresAt &&
       expiresAt.getTime() <= startsAt.getTime()
     ) {
-      toast.error("Expiry date must be later than the start date.");
+      toast.error("মেয়াদ শেষ হওয়ার তারিখ শুরুর তারিখের পরে হতে হবে।");
       return;
     }
 
@@ -380,7 +384,7 @@ function CouponsPage() {
 
         if (error) throw error;
 
-        toast.success("Coupon updated successfully.");
+        toast.success("কুপনের তথ্য সফলভাবে আপডেট হয়েছে।");
       } else {
         const { error } = await supabase
           .from("coupons")
@@ -388,7 +392,7 @@ function CouponsPage() {
 
         if (error) throw error;
 
-        toast.success("Coupon created successfully.");
+        toast.success("নতুন কুপন তৈরি হয়েছে।");
       }
 
       setModalOpen(false);
@@ -400,10 +404,10 @@ function CouponsPage() {
       console.error("Coupon save error:", error);
 
       const message =
-        error instanceof Error ? error.message : "Could not save coupon";
+        error instanceof Error ? error.message : "কুপন সংরক্ষণ করা যায়নি।";
 
       if (message.toLowerCase().includes("duplicate")) {
-        toast.error("This coupon code already exists.");
+        toast.error("এই কুপন কোডটি ইতোমধ্যে ব্যবহার করা হয়েছে।");
       } else {
         toast.error(message);
       }
@@ -425,8 +429,8 @@ function CouponsPage() {
 
       toast.success(
         coupon.is_active
-          ? "Coupon deactivated."
-          : "Coupon activated.",
+          ? "কুপনটি নিষ্ক্রিয় করা হয়েছে।"
+          : "কুপনটি সক্রিয় করা হয়েছে।",
       );
 
       await loadCoupons(true);
@@ -435,7 +439,7 @@ function CouponsPage() {
       toast.error(
         error instanceof Error
           ? error.message
-          : "Could not update coupon status",
+          : "কুপনের অবস্থা পরিবর্তন করা যায়নি।",
       );
     } finally {
       setUpdatingId(null);
@@ -444,7 +448,7 @@ function CouponsPage() {
 
   const deleteCoupon = async (coupon: Coupon) => {
     const confirmed = window.confirm(
-      `Delete coupon "${coupon.code}"? This action cannot be undone.`,
+      `আপনি কি "${coupon.code}" কুপনটি মুছে ফেলতে চান? এই কাজটি আর ফিরিয়ে আনা যাবে না।`,
     );
 
     if (!confirmed) return;
@@ -459,14 +463,14 @@ function CouponsPage() {
 
       if (error) throw error;
 
-      toast.success("Coupon deleted.");
+      toast.success("কুপনটি মুছে ফেলা হয়েছে।");
       await loadCoupons(true);
     } catch (error) {
       console.error("Coupon delete error:", error);
       toast.error(
         error instanceof Error
           ? error.message
-          : "Could not delete coupon",
+          : "কুপন মুছে ফেলা যায়নি।",
       );
     } finally {
       setUpdatingId(null);
@@ -476,27 +480,27 @@ function CouponsPage() {
   const copyCode = async (code: string) => {
     try {
       await navigator.clipboard.writeText(code);
-      toast.success("Coupon code copied.");
+      toast.success("কুপন কোড কপি হয়েছে।");
     } catch {
-      toast.error("Could not copy coupon code.");
+      toast.error("কুপন কোড কপি করা যায়নি।");
     }
   };
 
   const discountLabel = (coupon: Coupon) =>
     coupon.discount_type === "percent"
-      ? `${coupon.discount_value}% off`
-      : `${money(Number(coupon.discount_value))} off`;
+      ? `${numberFormat(coupon.discount_value)}% ছাড়`
+      : `${money(Number(coupon.discount_value))} ছাড়`;
 
   return (
     <div className="space-y-6 pb-10">
-      {/* Header */}
+      {/* শিরোনাম */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-gray-900">
-            Coupons
+            কুপন ব্যবস্থাপনা
           </h1>
           <p className="mt-1 text-sm text-gray-500">
-            Create and manage discount codes for your customers.
+            গ্রাহকদের জন্য ছাড়ের কুপন তৈরি করুন এবং পরিচালনা করুন।
           </p>
         </div>
 
@@ -511,7 +515,7 @@ function CouponsPage() {
               size={16}
               className={refreshing ? "animate-spin" : ""}
             />
-            Refresh
+            রিফ্রেশ
           </button>
 
           <button
@@ -520,51 +524,52 @@ function CouponsPage() {
             className="inline-flex items-center justify-center gap-2 rounded-lg bg-gray-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-gray-800"
           >
             <Plus size={17} />
-            Create Coupon
+            নতুন কুপন তৈরি
           </button>
         </div>
       </div>
 
-      {/* Stats */}
+      {/* পরিসংখ্যান */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
-          title="Total Coupons"
-          value={stats.total.toString()}
+          title="মোট কুপন"
+          value={numberFormat(stats.total)}
           icon={<Tag size={20} />}
           iconClass="bg-blue-50 text-blue-600"
         />
 
         <StatCard
-          title="Currently Active"
-          value={stats.active.toString()}
+          title="বর্তমানে সক্রিয়"
+          value={numberFormat(stats.active)}
           icon={<CheckCircle2 size={20} />}
           iconClass="bg-emerald-50 text-emerald-600"
         />
 
         <StatCard
-          title="Scheduled"
-          value={stats.scheduled.toString()}
+          title="নির্ধারিত কুপন"
+          value={numberFormat(stats.scheduled)}
           icon={<CalendarClock size={20} />}
           iconClass="bg-violet-50 text-violet-600"
         />
 
         <StatCard
-          title="Total Uses"
-          value={stats.totalUses.toLocaleString("en-BD")}
+          title="মোট ব্যবহারের সংখ্যা"
+          value={numberFormat(stats.totalUses)}
           icon={<BadgePercent size={20} />}
           iconClass="bg-amber-50 text-amber-600"
         />
       </div>
 
-      {/* Coupons table */}
+      {/* কুপনের তালিকা */}
       <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">
         <div className="flex flex-col gap-4 border-b border-gray-100 p-5 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <h2 className="font-semibold text-gray-900">
-              All Coupons
+              সকল কুপন
             </h2>
             <p className="mt-1 text-sm text-gray-500">
-              {filteredCoupons.length} of {coupons.length} coupons
+              {numberFormat(filteredCoupons.length)}টি দেখানো হচ্ছে, মোট{" "}
+              {numberFormat(coupons.length)}টি
             </p>
           </div>
 
@@ -577,7 +582,7 @@ function CouponsPage() {
               <input
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search coupon code..."
+                placeholder="কুপন কোড দিয়ে খুঁজুন..."
                 className="w-full rounded-lg border border-gray-200 py-2.5 pl-9 pr-3 text-sm outline-none transition focus:border-gray-400 sm:w-60"
               />
             </div>
@@ -587,11 +592,11 @@ function CouponsPage() {
               onChange={(event) => setStatusFilter(event.target.value)}
               className="rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-gray-400"
             >
-              <option value="all">All statuses</option>
-              <option value="active">Active</option>
-              <option value="scheduled">Scheduled</option>
-              <option value="expired">Expired / Limit reached</option>
-              <option value="inactive">Inactive</option>
+              <option value="all">সব কুপন</option>
+              <option value="active">সক্রিয়</option>
+              <option value="scheduled">নির্ধারিত</option>
+              <option value="expired">মেয়াদ/ব্যবহারের সীমা শেষ</option>
+              <option value="inactive">নিষ্ক্রিয়</option>
             </select>
           </div>
         </div>
@@ -599,31 +604,31 @@ function CouponsPage() {
         {loading ? (
           <div className="flex min-h-56 items-center justify-center gap-3 text-sm text-gray-500">
             <Loader2 size={20} className="animate-spin" />
-            Loading coupons...
+            কুপনের তালিকা লোড হচ্ছে...
           </div>
         ) : filteredCoupons.length === 0 ? (
           <div className="flex min-h-56 flex-col items-center justify-center px-5 text-center">
             <BadgePercent size={34} className="text-gray-300" />
             <p className="mt-3 font-medium text-gray-700">
-              No coupons found
+              কোনো কুপন পাওয়া যায়নি
             </p>
             <p className="mt-1 text-sm text-gray-500">
-              Create a coupon or try another search or filter.
+              নতুন কুপন তৈরি করুন অথবা সার্চ ও ফিল্টার পরিবর্তন করুন।
             </p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[1050px] text-left text-sm">
-              <thead className="bg-gray-50 text-xs uppercase tracking-wide text-gray-500">
+              <thead className="bg-gray-50 text-xs tracking-wide text-gray-500">
                 <tr>
-                  <th className="px-5 py-3.5 font-medium">Coupon</th>
-                  <th className="px-5 py-3.5 font-medium">Discount</th>
-                  <th className="px-5 py-3.5 font-medium">Minimum Order</th>
-                  <th className="px-5 py-3.5 font-medium">Usage</th>
-                  <th className="px-5 py-3.5 font-medium">Validity</th>
-                  <th className="px-5 py-3.5 font-medium">Status</th>
+                  <th className="px-5 py-3.5 font-medium">কুপন</th>
+                  <th className="px-5 py-3.5 font-medium">ছাড়</th>
+                  <th className="px-5 py-3.5 font-medium">ন্যূনতম অর্ডার</th>
+                  <th className="px-5 py-3.5 font-medium">ব্যবহার</th>
+                  <th className="px-5 py-3.5 font-medium">কার্যকারিতা</th>
+                  <th className="px-5 py-3.5 font-medium">অবস্থা</th>
                   <th className="px-5 py-3.5 text-right font-medium">
-                    Actions
+                    কার্যক্রম
                   </th>
                 </tr>
               </thead>
@@ -645,14 +650,15 @@ function CouponsPage() {
                           <button
                             type="button"
                             onClick={() => void copyCode(coupon.code)}
-                            title="Copy coupon code"
+                            title="কুপন কোড কপি করুন"
+                            aria-label="কুপন কোড কপি করুন"
                             className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
                           >
                             <Copy size={14} />
                           </button>
                         </div>
                         <p className="mt-1 text-xs text-gray-400">
-                          Created {formatDate(coupon.created_at)}
+                          তৈরি: {formatDate(coupon.created_at)}
                         </p>
                       </td>
 
@@ -662,31 +668,34 @@ function CouponsPage() {
                         </span>
                       </td>
 
-                      <td className="px-5 py-4 whitespace-nowrap text-gray-600">
+                      <td className="whitespace-nowrap px-5 py-4 text-gray-600">
                         {money(Number(coupon.min_order_amount))}
                       </td>
 
                       <td className="px-5 py-4">
                         <span className="font-medium text-gray-900">
-                          {coupon.used_count}
+                          {numberFormat(coupon.used_count)}
                         </span>
                         <span className="text-gray-400">
                           {" "}
-                          / {coupon.max_uses ?? "∞"}
+                          / {coupon.max_uses === null
+                            ? "সীমাহীন"
+                            : numberFormat(coupon.max_uses)}
                         </span>
                         {coupon.per_user_limit !== null && (
                           <p className="mt-1 text-xs text-gray-400">
-                            {coupon.per_user_limit} per customer
+                            প্রতি গ্রাহক:{" "}
+                            {numberFormat(coupon.per_user_limit)} বার
                           </p>
                         )}
                       </td>
 
                       <td className="px-5 py-4">
                         <p className="whitespace-nowrap text-xs text-gray-600">
-                          Starts: {formatDate(coupon.starts_at)}
+                          শুরু: {formatDate(coupon.starts_at)}
                         </p>
                         <p className="mt-1 whitespace-nowrap text-xs text-gray-600">
-                          Ends: {formatDate(coupon.expires_at)}
+                          শেষ: {formatDate(coupon.expires_at)}
                         </p>
                       </td>
 
@@ -704,7 +713,8 @@ function CouponsPage() {
                             type="button"
                             onClick={() => openEditModal(coupon)}
                             disabled={updatingId === coupon.id}
-                            title="Edit coupon"
+                            title="সম্পাদনা"
+                            aria-label="সম্পাদনা"
                             className="rounded-lg border border-gray-200 p-2 text-gray-600 transition hover:bg-gray-100 disabled:opacity-50"
                           >
                             <Edit2 size={15} />
@@ -714,11 +724,8 @@ function CouponsPage() {
                             type="button"
                             onClick={() => void toggleCoupon(coupon)}
                             disabled={updatingId === coupon.id}
-                            title={
-                              coupon.is_active
-                                ? "Deactivate coupon"
-                                : "Activate coupon"
-                            }
+                            title={coupon.is_active ? "নিষ্ক্রিয় করুন" : "সক্রিয় করুন"}
+                            aria-label={coupon.is_active ? "নিষ্ক্রিয় করুন" : "সক্রিয় করুন"}
                             className={`rounded-lg border p-2 transition disabled:opacity-50 ${
                               coupon.is_active
                                 ? "border-amber-200 text-amber-700 hover:bg-amber-50"
@@ -738,7 +745,8 @@ function CouponsPage() {
                             type="button"
                             onClick={() => void deleteCoupon(coupon)}
                             disabled={updatingId === coupon.id}
-                            title="Delete coupon"
+                            title="মুছে ফেলুন"
+                            aria-label="মুছে ফেলুন"
                             className="rounded-lg border border-red-200 p-2 text-red-600 transition hover:bg-red-50 disabled:opacity-50"
                           >
                             <Trash2 size={15} />
@@ -754,7 +762,7 @@ function CouponsPage() {
         )}
       </section>
 
-      {/* Create / Edit modal */}
+      {/* নতুন কুপন তৈরি / সম্পাদনা */}
       {modalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4"
@@ -766,10 +774,10 @@ function CouponsPage() {
             <div className="flex items-start justify-between border-b border-gray-100 p-5">
               <div>
                 <h2 className="text-lg font-semibold text-gray-900">
-                  {editingCoupon ? "Edit Coupon" : "Create Coupon"}
+                  {editingCoupon ? "কুপন সম্পাদনা" : "নতুন কুপন তৈরি"}
                 </h2>
                 <p className="mt-1 text-sm text-gray-500">
-                  Configure the discount code and its usage rules.
+                  কুপনের ছাড়, ব্যবহারের নিয়ম এবং কার্যকারিতার সময় নির্ধারণ করুন।
                 </p>
               </div>
 
@@ -777,7 +785,7 @@ function CouponsPage() {
                 type="button"
                 onClick={closeModal}
                 disabled={saving}
-                aria-label="Close"
+                aria-label="বন্ধ করুন"
                 className="rounded-lg p-2 text-gray-400 transition hover:bg-gray-100 hover:text-gray-700"
               >
                 <X size={19} />
@@ -785,13 +793,13 @@ function CouponsPage() {
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-5 p-5">
-              {/* Code */}
+              {/* কুপন কোড */}
               <div>
                 <label
                   htmlFor="coupon-code"
                   className="mb-2 block text-sm font-medium text-gray-700"
                 >
-                  Coupon Code *
+                  কুপন কোড *
                 </label>
                 <input
                   id="coupon-code"
@@ -801,22 +809,22 @@ function CouponsPage() {
                   onChange={(event) =>
                     updateForm("code", event.target.value.toUpperCase())
                   }
-                  placeholder="e.g. GADGET10"
+                  placeholder="যেমন: GADGET10"
                   className="w-full rounded-lg border border-gray-200 px-3 py-2.5 text-sm uppercase outline-none focus:border-gray-400"
                 />
                 <p className="mt-1 text-xs text-gray-400">
-                  Use letters, numbers, hyphens or underscores.
+                  ইংরেজি অক্ষর, সংখ্যা, হাইফেন অথবা আন্ডারস্কোর ব্যবহার করুন।
                 </p>
               </div>
 
-              {/* Discount type and value */}
+              {/* ছাড়ের ধরন ও পরিমাণ */}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label
                     htmlFor="discount-type"
                     className="mb-2 block text-sm font-medium text-gray-700"
                   >
-                    Discount Type *
+                    ছাড়ের ধরন *
                   </label>
                   <select
                     id="discount-type"
@@ -829,8 +837,8 @@ function CouponsPage() {
                     }
                     className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-gray-400"
                   >
-                    <option value="percent">Percentage (%)</option>
-                    <option value="fixed">Fixed Amount (৳)</option>
+                    <option value="percent">শতকরা ছাড় (%)</option>
+                    <option value="fixed">নির্দিষ্ট পরিমাণ (৳)</option>
                   </select>
                 </div>
 
@@ -839,15 +847,13 @@ function CouponsPage() {
                     htmlFor="discount-value"
                     className="mb-2 block text-sm font-medium text-gray-700"
                   >
-                    Discount Value *
+                    ছাড়ের পরিমাণ *
                   </label>
                   <input
                     id="discount-value"
                     type="number"
                     min="0.01"
-                    max={
-                      form.discount_type === "percent" ? 100 : undefined
-                    }
+                    max={form.discount_type === "percent" ? 100 : undefined}
                     step="0.01"
                     required
                     value={form.discount_value}
@@ -862,13 +868,13 @@ function CouponsPage() {
                 </div>
               </div>
 
-              {/* Minimum order */}
+              {/* ন্যূনতম অর্ডার */}
               <div>
                 <label
                   htmlFor="minimum-order"
                   className="mb-2 block text-sm font-medium text-gray-700"
                 >
-                  Minimum Order Amount (৳)
+                  ন্যূনতম অর্ডারের পরিমাণ (৳)
                 </label>
                 <input
                   id="minimum-order"
@@ -883,14 +889,14 @@ function CouponsPage() {
                 />
               </div>
 
-              {/* Usage limits */}
+              {/* ব্যবহারের সীমা */}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label
                     htmlFor="max-uses"
                     className="mb-2 block text-sm font-medium text-gray-700"
                   >
-                    Maximum Total Uses
+                    সর্বোচ্চ মোট ব্যবহার
                   </label>
                   <input
                     id="max-uses"
@@ -901,7 +907,7 @@ function CouponsPage() {
                     onChange={(event) =>
                       updateForm("max_uses", event.target.value)
                     }
-                    placeholder="Unlimited"
+                    placeholder="সীমাহীন"
                     className="w-full rounded-lg border border-gray-200 px-3 py-2.5 text-sm outline-none focus:border-gray-400"
                   />
                 </div>
@@ -911,7 +917,7 @@ function CouponsPage() {
                     htmlFor="per-user-limit"
                     className="mb-2 block text-sm font-medium text-gray-700"
                   >
-                    Uses Per Customer
+                    প্রতি গ্রাহকের ব্যবহারের সীমা
                   </label>
                   <input
                     id="per-user-limit"
@@ -922,20 +928,20 @@ function CouponsPage() {
                     onChange={(event) =>
                       updateForm("per_user_limit", event.target.value)
                     }
-                    placeholder="Unlimited"
+                    placeholder="সীমাহীন"
                     className="w-full rounded-lg border border-gray-200 px-3 py-2.5 text-sm outline-none focus:border-gray-400"
                   />
                 </div>
               </div>
 
-              {/* Validity */}
+              {/* কার্যকারিতার সময় */}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label
                     htmlFor="coupon-start"
                     className="mb-2 block text-sm font-medium text-gray-700"
                   >
-                    Start Date
+                    শুরুর তারিখ ও সময়
                   </label>
                   <input
                     id="coupon-start"
@@ -953,7 +959,7 @@ function CouponsPage() {
                     htmlFor="coupon-expiry"
                     className="mb-2 block text-sm font-medium text-gray-700"
                   >
-                    Expiry Date
+                    মেয়াদ শেষ হওয়ার তারিখ ও সময়
                   </label>
                   <input
                     id="coupon-expiry"
@@ -967,14 +973,14 @@ function CouponsPage() {
                 </div>
               </div>
 
-              {/* Active status */}
+              {/* সক্রিয় অবস্থা */}
               <label className="flex cursor-pointer items-center justify-between rounded-xl border border-gray-200 p-4">
                 <div>
                   <p className="text-sm font-medium text-gray-800">
-                    Coupon enabled
+                    কুপন সক্রিয় রাখুন
                   </p>
                   <p className="mt-1 text-xs text-gray-500">
-                    Customers can use this coupon when it is active and valid.
+                    কুপন সক্রিয় ও মেয়াদের মধ্যে থাকলে গ্রাহক এটি ব্যবহার করতে পারবেন।
                   </p>
                 </div>
 
@@ -990,12 +996,14 @@ function CouponsPage() {
 
               {editingCoupon && (
                 <div className="rounded-lg bg-blue-50 px-4 py-3 text-sm text-blue-800">
-                  This coupon has already been used{" "}
-                  <strong>{editingCoupon.used_count}</strong> times. Its
-                  usage count is managed automatically by the order system.
+                  এই কুপনটি ইতোমধ্যে{" "}
+                  <strong>{numberFormat(editingCoupon.used_count)}</strong>{" "}
+                  বার ব্যবহার করা হয়েছে। অর্ডার সিস্টেম স্বয়ংক্রিয়ভাবে ব্যবহারের
+                  সংখ্যা পরিচালনা করে।
                 </div>
               )}
 
+              {/* ফর্মের বাটন */}
               <div className="flex justify-end gap-3 border-t border-gray-100 pt-4">
                 <button
                   type="button"
@@ -1003,7 +1011,7 @@ function CouponsPage() {
                   disabled={saving}
                   className="rounded-lg border border-gray-200 px-4 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:opacity-50"
                 >
-                  Cancel
+                  বাতিল
                 </button>
 
                 <button
@@ -1015,10 +1023,10 @@ function CouponsPage() {
                     <Loader2 size={16} className="animate-spin" />
                   )}
                   {saving
-                    ? "Saving..."
+                    ? "সংরক্ষণ হচ্ছে..."
                     : editingCoupon
-                      ? "Save Changes"
-                      : "Create Coupon"}
+                      ? "পরিবর্তন সংরক্ষণ"
+                      : "কুপন তৈরি করুন"}
                 </button>
               </div>
             </form>
@@ -1037,7 +1045,7 @@ function StatCard({
 }: {
   title: string;
   value: string;
-  icon: React.ReactNode;
+  icon: ReactNode;
   iconClass: string;
 }) {
   return (
