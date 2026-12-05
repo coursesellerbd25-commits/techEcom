@@ -139,6 +139,8 @@ function AdminProducts() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [form, setForm] = useState<ProductForm>(EMPTY_FORM);
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState("");
 
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
@@ -199,6 +201,20 @@ function AdminProducts() {
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  useEffect(() => {
+  if (!imageFile) {
+    setImagePreview(form.image_url);
+    return;
+  }
+
+  const previewUrl = URL.createObjectURL(imageFile);
+  setImagePreview(previewUrl);
+
+  return () => {
+    URL.revokeObjectURL(previewUrl);
+  };
+}, [imageFile, form.image_url]);
 
   const filteredProducts = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -272,6 +288,7 @@ function AdminProducts() {
     setEditingProduct(null);
     setForm(EMPTY_FORM);
     setModalOpen(true);
+    setImageFile(null);
   }
 
   function openEditModal(product: Product) {
@@ -373,18 +390,30 @@ function AdminProducts() {
       return;
     }
 
-    if (form.image_url.trim()) {
-      try {
-        const url = new URL(form.image_url.trim());
+    if (imageFile) {
+  const allowedTypes = ["image/png", "image/jpeg"];
 
-        if (url.protocol !== "https:" && url.protocol !== "http:") {
-          throw new Error();
-        }
-      } catch {
-        toast.error("সঠিক ছবির URL দিন।");
-        return;
-      }
+  if (!allowedTypes.includes(imageFile.type)) {
+    toast.error("শুধু PNG অথবা JPG ছবি আপলোড করুন।");
+    return;
+  }
+
+  if (imageFile.size > 5 * 1024 * 1024) {
+    toast.error("ছবির আকার সর্বোচ্চ ৫ MB হতে পারবে।");
+    return;
+  }
+} else if (form.image_url.trim()) {
+  try {
+    const url = new URL(form.image_url.trim());
+
+    if (url.protocol !== "https:" && url.protocol !== "http:") {
+      throw new Error();
     }
+  } catch {
+    toast.error("ছবির ঠিকানা সঠিক নয়।");
+    return;
+  }
+}
 
     setSaving(true);
 
@@ -435,25 +464,52 @@ function AdminProducts() {
       }
 
       // পণ্যের আগের প্রধান ছবিটি পরিবর্তন করা হচ্ছে।
-      const { error: deleteImageError } = await supabase
-        .from("product_images")
-        .delete()
-        .eq("product_id", productId);
+let imageUrlToSave = form.image_url.trim();
 
-      if (deleteImageError) throw deleteImageError;
+if (imageFile) {
+  const extension =
+    imageFile.type === "image/png" ? "png" : "jpg";
 
-      if (form.image_url.trim()) {
-        const { error: imageError } = await supabase
-          .from("product_images")
-          .insert({
-            product_id: productId,
-            url: form.image_url.trim(),
-            alt: form.name_bn.trim(),
-            sort_order: 0,
-          });
+  const filePath = `${productId}/${crypto.randomUUID()}.${extension}`;
 
-        if (imageError) throw imageError;
-      }
+  const { error: uploadError } = await supabase.storage
+    .from("product-images")
+    .upload(filePath, imageFile, {
+      contentType: imageFile.type,
+      cacheControl: "3600",
+      upsert: false,
+    });
+
+  if (uploadError) throw uploadError;
+
+  const { data: publicUrlData } = supabase.storage
+    .from("product-images")
+    .getPublicUrl(filePath);
+
+  imageUrlToSave = publicUrlData.publicUrl;
+}
+
+// Replace the previous product image record.
+const { error: deleteImageError } = await supabase
+  .from("product_images")
+  .delete()
+  .eq("product_id", productId);
+
+if (deleteImageError) throw deleteImageError;
+
+// Save the new public image URL.
+if (imageUrlToSave) {
+  const { error: imageError } = await supabase
+    .from("product_images")
+    .insert({
+      product_id: productId,
+      url: imageUrlToSave,
+      alt: form.name_bn.trim(),
+      sort_order: 0,
+    });
+
+  if (imageError) throw imageError;
+}
 
       toast.success(
         editingProduct
@@ -1132,41 +1188,85 @@ function AdminProducts() {
               <div className="border-t" />
 
               {/* পণ্যের ছবি */}
-              <section>
-                <h3 className="mb-4 font-semibold">পণ্যের ছবি</h3>
+<section>
+  <h3 className="mb-4 font-semibold">পণ্যের ছবি</h3>
 
-                <label className="mb-1.5 block text-sm font-medium">
-                  প্রধান ছবির URL
-                </label>
+  <label className="mb-2 block text-sm font-medium">
+    পণ্যের প্রধান ছবি
+  </label>
 
-                <input
-                  type="url"
-                  value={form.image_url}
-                  onChange={(e) =>
-                    updateField("image_url", e.target.value)
-                  }
-                  className="w-full rounded-lg border bg-background px-3 py-2.5 text-sm"
-                  placeholder="https://example.com/product.jpg"
-                />
+  <div className="rounded-xl border-2 border-dashed border-border p-5">
+    <input
+      type="file"
+      accept="image/png,image/jpeg,.png,.jpg,.jpeg"
+      onChange={(event) => {
+        const file = event.target.files?.[0];
 
-                {form.image_url && (
-                  <div className="mt-3">
-                    <img
-                      src={form.image_url}
-                      alt="পণ্যের নমুনা ছবি"
-                      className="h-32 w-32 rounded-lg border object-cover"
-                      onError={(e) => {
-                        e.currentTarget.style.display = "none";
-                      }}
-                    />
-                  </div>
-                )}
+        if (!file) return;
 
-                <p className="mt-2 text-xs text-muted-foreground">
-                  এই সংস্করণে একটি প্রধান ছবি পরিচালনা করা যাবে। পরবর্তী আপডেটে
-                  একাধিক ছবি যুক্ত করার সুবিধা যোগ করা যেতে পারে।
-                </p>
-              </section>
+        const allowedTypes = ["image/png", "image/jpeg"];
+
+        if (!allowedTypes.includes(file.type)) {
+          toast.error("শুধু PNG অথবা JPG ছবি নির্বাচন করুন।");
+          event.target.value = "";
+          return;
+        }
+
+        if (file.size > 5 * 1024 * 1024) {
+          toast.error("ছবির আকার সর্বোচ্চ ৫ MB হতে পারবে।");
+          event.target.value = "";
+          return;
+        }
+
+        setImageFile(file);
+      }}
+      className="block w-full text-sm file:mr-4 file:rounded-lg file:border-0 file:bg-primary file:px-4 file:py-2 file:font-medium file:text-primary-foreground hover:file:opacity-90"
+    />
+
+    <p className="mt-3 text-xs text-muted-foreground">
+      PNG, JPG অথবা JPEG · সর্বোচ্চ ৫ MB
+    </p>
+
+    {imagePreview && (
+      <div className="mt-5">
+        <p className="mb-2 text-sm font-medium">
+          ছবির প্রিভিউ
+        </p>
+
+        <div className="relative inline-block">
+          <img
+            src={imagePreview}
+            alt="পণ্যের নমুনা ছবি"
+            className="h-40 w-40 rounded-xl border bg-muted object-contain"
+          />
+
+          <button
+            type="button"
+            onClick={() => {
+              setImageFile(null);
+              updateField("image_url", "");
+            }}
+            className="absolute -right-2 -top-2 rounded-full bg-red-600 p-1.5 text-white shadow hover:bg-red-700"
+            aria-label="ছবি সরান"
+          >
+            <X size={14} />
+          </button>
+        </div>
+
+        {imageFile && (
+          <p className="mt-2 text-xs text-muted-foreground">
+            নির্বাচিত ফাইল: {imageFile.name}
+          </p>
+        )}
+      </div>
+    )}
+  </div>
+
+  <p className="mt-2 text-xs text-muted-foreground">
+    একটি প্রধান ছবি আপলোড করা যাবে। নতুন ছবি নির্বাচন করলে
+    আগের ছবিটি প্রতিস্থাপিত হবে।
+  </p>
+</section>
 
               <div className="border-t" />
 
