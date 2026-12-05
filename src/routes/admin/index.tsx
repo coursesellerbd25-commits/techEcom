@@ -301,7 +301,7 @@ function AdminDashboard() {
           sidebarCollapsed ? "lg:pl-[76px]" : "lg:pl-64"
         }`}
       >
-        <div className="mx-auto w-full max-w-[1600px] space-y-7 p-4 pb-10 sm:p-6">
+        <div className="space-y-6 p-4 pb-10 sm:p-6 lg:p-8">
           {/* পেজের শিরোনাম */}
           <AdminHeader
             title="ড্যাশবোর্ড"
