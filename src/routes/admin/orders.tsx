@@ -13,9 +13,17 @@ import {
   MapPin,
   Phone,
   Mail,
+  Menu,
+  Clock3,
+  CheckCircle2,
+  XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+
+import AdminHeader from "@/components/admin/AdminHeader";
+import AdminStats from "@/components/admin/AdminStats";
+import AdminSidebar from "@/components/admin/AdminSidebar";
 
 export const Route = createFileRoute("/admin/orders")({
   component: AdminOrders,
@@ -90,7 +98,7 @@ const PAYMENT_OPTIONS: { value: PaymentStatus; label: string }[] = [
   { value: "awaiting_verification", label: "যাচাইয়ের অপেক্ষায়" },
   { value: "paid", label: "পরিশোধিত" },
   { value: "failed", label: "ব্যর্থ" },
-  { value: "refunded", label: "ফেরত দেওয়া হয়েছে" },
+  { value: "refunded", label: "ফেরত দেওয়া হয়েছে" },
 ];
 
 const STATUS_STYLE: Record<string, string> = {
@@ -123,7 +131,13 @@ function formatNumber(value: number) {
 }
 
 function formatDate(value: string) {
-  return new Date(value).toLocaleString("bn-BD", {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return "তারিখ পাওয়া যায়নি";
+  }
+
+  return date.toLocaleString("bn-BD", {
     dateStyle: "medium",
     timeStyle: "short",
   });
@@ -138,11 +152,14 @@ function AdminOrders() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [expandedOrder, setExpandedOrder] = useState<string | null>(null);
 
-  const [orderItems, setOrderItems] = useState<Record<string, OrderItem[]>>(
-    {},
-  );
+  const [orderItems, setOrderItems] = useState<
+    Record<string, OrderItem[]>
+  >({});
   const [loadingItems, setLoadingItems] = useState<string | null>(null);
   const [updating, setUpdating] = useState<string | null>(null);
+
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   const loadOrders = useCallback(async () => {
     setLoading(true);
@@ -160,10 +177,11 @@ function AdminOrders() {
       setOrders((data ?? []) as Order[]);
     } catch (err) {
       console.error("Orders loading failed:", err);
+
       setError(
         err instanceof Error
           ? err.message
-          : "অর্ডারের তথ্য লোড করা যায়নি।",
+          : "অর্ডারের তথ্য লোড করা যায়নি।"
       );
     } finally {
       setLoading(false);
@@ -192,6 +210,47 @@ function AdminOrders() {
     });
   }, [orders, search, statusFilter]);
 
+  const summary = useMemo(
+    () => ({
+      total: orders.length,
+      pending: orders.filter((order) => order.status === "pending").length,
+      delivered: orders.filter((order) => order.status === "delivered").length,
+      cancelled: orders.filter((order) => order.status === "cancelled").length,
+    }),
+    [orders]
+  );
+
+  const statCards = [
+    {
+      title: "মোট অর্ডার",
+      value: summary.total,
+      icon: ShoppingBag,
+      iconColor: "text-blue-600",
+      iconBackground: "bg-blue-50",
+    },
+    {
+      title: "অপেক্ষমাণ অর্ডার",
+      value: summary.pending,
+      icon: Clock3,
+      iconColor: "text-amber-600",
+      iconBackground: "bg-amber-50",
+    },
+    {
+      title: "ডেলিভারি সম্পন্ন",
+      value: summary.delivered,
+      icon: CheckCircle2,
+      iconColor: "text-green-600",
+      iconBackground: "bg-green-50",
+    },
+    {
+      title: "বাতিল অর্ডার",
+      value: summary.cancelled,
+      icon: XCircle,
+      iconColor: "text-red-600",
+      iconBackground: "bg-red-50",
+    },
+  ];
+
   async function toggleOrder(orderId: string) {
     if (expandedOrder === orderId) {
       setExpandedOrder(null);
@@ -218,7 +277,7 @@ function AdminOrders() {
       }));
     } catch (err) {
       console.error("Order items loading failed:", err);
-      toast.error("অর্ডারের পণ্যের তথ্য লোড করা যায়নি।");
+      toast.error("অর্ডারের পণ্যের তথ্য লোড করা যায়নি।");
     } finally {
       setLoadingItems(null);
     }
@@ -227,7 +286,7 @@ function AdminOrders() {
   async function updateOrder(
     orderId: string,
     field: "status" | "payment_status",
-    value: OrderStatus | PaymentStatus,
+    value: OrderStatus | PaymentStatus
   ) {
     const previousOrder = orders.find((order) => order.id === orderId);
 
@@ -250,217 +309,197 @@ function AdminOrders() {
 
       setOrders((previous) =>
         previous.map((order) =>
-          order.id === orderId ? (data as Order) : order,
-        ),
+          order.id === orderId ? (data as Order) : order
+        )
       );
 
       toast.success(
         field === "status"
-          ? "অর্ডারের অবস্থা আপডেট করা হয়েছে।"
-          : "পেমেন্টের অবস্থা আপডেট করা হয়েছে।",
+          ? "অর্ডারের অবস্থা আপডেট করা হয়েছে।"
+          : "পেমেন্টের অবস্থা আপডেট করা হয়েছে।"
       );
     } catch (err) {
       console.error("Order update failed:", err);
+
       toast.error(
         err instanceof Error
           ? err.message
-          : "অর্ডার আপডেট করা যায়নি।",
+          : "অর্ডার আপডেট করা যায়নি।"
       );
     } finally {
       setUpdating(null);
     }
   }
 
-  const summary = [
-    {
-      label: "মোট অর্ডার",
-      value: orders.length,
-      color: "text-blue-600",
-      bg: "bg-blue-50",
-      icon: ShoppingBag,
-    },
-    {
-      label: "অপেক্ষমাণ অর্ডার",
-      value: orders.filter((o) => o.status === "pending").length,
-      color: "text-amber-600",
-      bg: "bg-amber-50",
-      icon: RefreshCw,
-    },
-    {
-      label: "ডেলিভারি সম্পন্ন",
-      value: orders.filter((o) => o.status === "delivered").length,
-      color: "text-green-600",
-      bg: "bg-green-50",
-      icon: Package,
-    },
-    {
-      label: "বাতিল অর্ডার",
-      value: orders.filter((o) => o.status === "cancelled").length,
-      color: "text-red-600",
-      bg: "bg-red-50",
-      icon: AlertTriangle,
-    },
-  ];
-
-  if (loading) {
-    return (
-      <div className="grid min-h-[70vh] place-items-center">
-        <div className="flex items-center gap-3 text-sm text-gray-500">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
-          অর্ডারের তথ্য লোড হচ্ছে...
-        </div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="grid min-h-[70vh] place-items-center p-5">
-        <div className="max-w-md text-center">
-          <AlertTriangle className="mx-auto h-10 w-10 text-red-500" />
-          <h2 className="mt-3 font-semibold text-gray-900">
-            অর্ডারের তথ্য লোড করা যায়নি
-          </h2>
-          <p className="mt-2 break-words text-sm text-gray-500">
-            {error}
-          </p>
-          <button
-            onClick={() => void loadOrders()}
-            className="mt-5 rounded-lg bg-primary px-5 py-2.5 text-sm text-white"
-          >
-            আবার চেষ্টা করুন
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <main className="min-h-screen bg-gray-50 p-4 sm:p-6 lg:p-8">
-      {/* Heading */}
-      <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-[#003135]">
-            অর্ডার ব্যবস্থাপনা
-          </h1>
-          <p className="mt-1 text-sm text-gray-500">
-            গ্রাহকের অর্ডার, ডেলিভারি এবং পেমেন্ট পরিচালনা করুন।
-          </p>
-        </div>
+    <div className="min-h-screen bg-background">
+      <AdminSidebar
+        collapsed={sidebarCollapsed}
+        onToggle={() => setSidebarCollapsed((value) => !value)}
+        mobileOpen={mobileSidebarOpen}
+        onMobileClose={() => setMobileSidebarOpen(false)}
+      />
 
-        <button
-          onClick={() => void loadOrders()}
-          className="flex items-center gap-2 rounded-lg border bg-white px-4 py-2 text-sm font-medium hover:bg-gray-50"
-        >
-          <RefreshCw className="h-4 w-4" />
-          রিফ্রেশ করুন
-        </button>
-      </div>
+      <div
+        className={`min-h-screen transition-all duration-300 ${
+          sidebarCollapsed ? "lg:pl-[76px]" : "lg:pl-64"
+        }`}
+      >
+        <div className="mx-auto w-full max-w-[1600px] space-y-6 p-4 pb-10 sm:p-6">
+          <AdminHeader
+            title="অর্ডার ব্যবস্থাপনা"
+            description="গ্রাহকের অর্ডার, ডেলিভারি এবং পেমেন্ট পরিচালনা করুন।"
+            actions={
+              <>
+                <button
+                  type="button"
+                  onClick={() => setMobileSidebarOpen(true)}
+                  aria-label="মেনু খুলুন"
+                  className="rounded-lg border bg-background p-2.5 hover:bg-muted lg:hidden"
+                >
+                  <Menu className="h-5 w-5" />
+                </button>
 
-      {/* Summary cards */}
-      <div className="mb-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {summary.map((item) => (
-          <div
-            key={item.label}
-            className="rounded-xl border bg-white p-5 shadow-sm"
-          >
-            <div className="flex items-center justify-between">
-              <p className="text-sm text-gray-500">{item.label}</p>
-              <div className={`rounded-lg p-3 ${item.bg}`}>
-                <item.icon className={`h-5 w-5 ${item.color}`} />
+                <button
+                  type="button"
+                  onClick={() => void loadOrders()}
+                  disabled={loading}
+                  className="flex items-center gap-2 rounded-lg border bg-background px-3 py-2.5 text-sm font-medium transition hover:bg-muted disabled:opacity-50"
+                >
+                  <RefreshCw
+                    className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
+                  />
+                  <span className="hidden sm:inline">রিফ্রেশ করুন</span>
+                </button>
+              </>
+            }
+          />
+
+          <AdminStats stats={statCards} loading={loading} />
+
+          {/* অনুসন্ধান ও ফিল্টার */}
+          <section className="flex flex-col gap-3 rounded-xl border bg-card p-4 sm:flex-row">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="অর্ডার নম্বর, গ্রাহক বা ফোন নম্বর দিয়ে খুঁজুন..."
+                className="w-full rounded-lg border bg-background py-2.5 pl-10 pr-4 text-sm outline-none transition focus:ring-2 focus:ring-primary/30"
+              />
+            </div>
+
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="rounded-lg border bg-background px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-primary/30"
+            >
+              <option value="all">সব অর্ডার</option>
+
+              {STATUS_OPTIONS.map((status) => (
+                <option key={status.value} value={status.value}>
+                  {status.label}
+                </option>
+              ))}
+            </select>
+          </section>
+
+          {/* অর্ডারের তালিকা */}
+          <section className="overflow-hidden rounded-xl border bg-card shadow-sm">
+            <div className="flex items-center justify-between border-b px-5 py-4">
+              <div>
+                <h2 className="font-semibold">সকল অর্ডার</h2>
+
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {formatNumber(filteredOrders.length)} /{" "}
+                  {formatNumber(orders.length)} টি অর্ডার দেখানো হচ্ছে
+                </p>
               </div>
             </div>
-            <p className="mt-4 text-2xl font-bold text-[#003135]">
-              {formatNumber(item.value)}
-            </p>
-          </div>
-        ))}
-      </div>
 
-      {/* Search and filters */}
-      <div className="mb-5 flex flex-col gap-3 rounded-xl border bg-white p-4 sm:flex-row">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="অর্ডার নম্বর, গ্রাহক বা ফোন নম্বর দিয়ে খুঁজুন..."
-            className="w-full rounded-lg border bg-white py-2.5 pl-10 pr-4 text-sm outline-none focus:ring-2 focus:ring-primary/30"
-          />
+            {loading ? (
+              <div className="grid min-h-64 place-items-center">
+                <div className="flex items-center gap-3 text-sm text-muted-foreground">
+                  <Loader2 className="h-7 w-7 animate-spin text-primary" />
+                  অর্ডারের তথ্য লোড হচ্ছে...
+                </div>
+              </div>
+            ) : error ? (
+              <div className="grid min-h-64 place-items-center p-6">
+                <div className="max-w-md text-center">
+                  <AlertTriangle className="mx-auto h-10 w-10 text-red-500" />
+
+                  <h2 className="mt-3 font-semibold">
+                    অর্ডারের তথ্য লোড করা যায়নি
+                  </h2>
+
+                  <p className="mt-2 break-words text-sm text-muted-foreground">
+                    {error}
+                  </p>
+
+                  <button
+                    type="button"
+                    onClick={() => void loadOrders()}
+                    className="mt-5 rounded-lg bg-primary px-5 py-2.5 text-sm text-primary-foreground"
+                  >
+                    আবার চেষ্টা করুন
+                  </button>
+                </div>
+              </div>
+            ) : filteredOrders.length === 0 ? (
+              <div className="p-12 text-center">
+                <ShoppingBag className="mx-auto h-10 w-10 text-muted-foreground/40" />
+
+                <p className="mt-3 font-medium text-muted-foreground">
+                  কোনো অর্ডার পাওয়া যায়নি
+                </p>
+
+                <p className="mt-1 text-sm text-muted-foreground">
+                  অনুসন্ধানের শব্দ বা ফিল্টার পরিবর্তন করে দেখুন।
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[850px] text-left text-sm">
+                  <thead className="bg-muted/50 text-muted-foreground">
+                    <tr>
+                      <th className="w-10 px-4 py-3" />
+                      <th className="px-4 py-3 font-medium">অর্ডার নম্বর</th>
+                      <th className="px-4 py-3 font-medium">গ্রাহক</th>
+                      <th className="px-4 py-3 font-medium">তারিখ</th>
+                      <th className="px-4 py-3 font-medium">মোট মূল্য</th>
+                      <th className="px-4 py-3 font-medium">
+                        পেমেন্টের অবস্থা
+                      </th>
+                      <th className="px-4 py-3 font-medium">
+                        অর্ডারের অবস্থা
+                      </th>
+                    </tr>
+                  </thead>
+
+                  <tbody className="divide-y">
+                    {filteredOrders.map((order) => (
+                      <OrderTableRow
+                        key={order.id}
+                        order={order}
+                        expanded={expandedOrder === order.id}
+                        items={orderItems[order.id] ?? []}
+                        loadingItems={loadingItems === order.id}
+                        updating={updating === order.id}
+                        onToggle={() => void toggleOrder(order.id)}
+                        onUpdate={updateOrder}
+                      />
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
         </div>
-
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="rounded-lg border bg-white px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-primary/30"
-        >
-          <option value="all">সব অর্ডার</option>
-          {STATUS_OPTIONS.map((status) => (
-            <option key={status.value} value={status.value}>
-              {status.label}
-            </option>
-          ))}
-        </select>
       </div>
-
-      {/* Orders table */}
-      <section className="overflow-hidden rounded-xl border bg-white shadow-sm">
-        <div className="flex items-center justify-between border-b px-5 py-4">
-          <div>
-            <h2 className="font-semibold text-[#003135]">
-              সকল অর্ডার
-            </h2>
-            <p className="mt-1 text-xs text-gray-500">
-              {formatNumber(filteredOrders.length)} / {formatNumber(orders.length)} টি অর্ডার দেখানো হচ্ছে
-            </p>
-          </div>
-        </div>
-
-        {filteredOrders.length === 0 ? (
-          <div className="p-12 text-center">
-            <ShoppingBag className="mx-auto h-10 w-10 text-gray-300" />
-            <p className="mt-3 font-medium text-gray-600">
-              কোনো অর্ডার পাওয়া যায়নি
-            </p>
-            <p className="mt-1 text-sm text-gray-400">
-              সার্চের শব্দ বা ফিল্টার পরিবর্তন করে দেখুন।
-            </p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[850px] text-left text-sm">
-              <thead className="bg-gray-50 text-gray-500">
-                <tr>
-                  <th className="w-10 px-4 py-3"></th>
-                  <th className="px-4 py-3 font-medium">অর্ডার নম্বর</th>
-                  <th className="px-4 py-3 font-medium">গ্রাহক</th>
-                  <th className="px-4 py-3 font-medium">তারিখ</th>
-                  <th className="px-4 py-3 font-medium">মোট মূল্য</th>
-                  <th className="px-4 py-3 font-medium">পেমেন্টের অবস্থা</th>
-                  <th className="px-4 py-3 font-medium">অর্ডারের অবস্থা</th>
-                </tr>
-              </thead>
-
-              <tbody className="divide-y">
-                {filteredOrders.map((order) => (
-                  <OrderTableRow
-                    key={order.id}
-                    order={order}
-                    expanded={expandedOrder === order.id}
-                    items={orderItems[order.id] ?? []}
-                    loadingItems={loadingItems === order.id}
-                    updating={updating === order.id}
-                    onToggle={() => void toggleOrder(order.id)}
-                    onUpdate={updateOrder}
-                  />
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-    </main>
+    </div>
   );
 }
 
@@ -482,17 +521,22 @@ function OrderTableRow({
   onUpdate: (
     id: string,
     field: "status" | "payment_status",
-    value: OrderStatus | PaymentStatus,
+    value: OrderStatus | PaymentStatus
   ) => Promise<void>;
 }) {
   return (
     <>
-      <tr className="hover:bg-gray-50">
+      <tr className="transition hover:bg-muted/30">
         <td className="px-4 py-4">
           <button
+            type="button"
             onClick={onToggle}
-            aria-label={expanded ? "অর্ডারের বিস্তারিত বন্ধ করুন" : "অর্ডারের বিস্তারিত দেখুন"}
-            className="rounded p-1 hover:bg-gray-100"
+            aria-label={
+              expanded
+                ? "অর্ডারের বিস্তারিত বন্ধ করুন"
+                : "অর্ডারের বিস্তারিত দেখুন"
+            }
+            className="rounded p-1 transition hover:bg-muted"
           >
             {expanded ? (
               <ChevronUp className="h-4 w-4" />
@@ -502,18 +546,19 @@ function OrderTableRow({
           </button>
         </td>
 
-        <td className="px-4 py-4 font-semibold text-[#003135]">
+        <td className="px-4 py-4 font-semibold">
           {order.order_number}
         </td>
 
         <td className="px-4 py-4">
           <p className="font-medium">{order.customer_name}</p>
-          <p className="mt-1 text-xs text-gray-500">
+
+          <p className="mt-1 text-xs text-muted-foreground">
             {order.customer_phone}
           </p>
         </td>
 
-        <td className="px-4 py-4 text-gray-500">
+        <td className="px-4 py-4 text-muted-foreground">
           {formatDate(order.created_at)}
         </td>
 
@@ -529,11 +574,11 @@ function OrderTableRow({
               void onUpdate(
                 order.id,
                 "payment_status",
-                e.target.value as PaymentStatus,
+                e.target.value as PaymentStatus
               )
             }
             className={`max-w-[175px] rounded-full border-0 px-3 py-1.5 text-xs font-medium outline-none disabled:opacity-50 ${
-              PAYMENT_STYLE[order.payment_status] ?? "bg-gray-100"
+              PAYMENT_STYLE[order.payment_status] ?? "bg-muted"
             }`}
           >
             {PAYMENT_OPTIONS.map((option) => (
@@ -552,11 +597,11 @@ function OrderTableRow({
               void onUpdate(
                 order.id,
                 "status",
-                e.target.value as OrderStatus,
+                e.target.value as OrderStatus
               )
             }
             className={`max-w-[140px] rounded-full border-0 px-3 py-1.5 text-xs font-medium outline-none disabled:opacity-50 ${
-              STATUS_STYLE[order.status] ?? "bg-gray-100"
+              STATUS_STYLE[order.status] ?? "bg-muted"
             }`}
           >
             {STATUS_OPTIONS.map((option) => (
@@ -570,10 +615,10 @@ function OrderTableRow({
 
       {expanded && (
         <tr>
-          <td colSpan={7} className="bg-gray-50 px-5 py-6">
+          <td colSpan={7} className="bg-muted/30 px-5 py-6">
             <div className="grid gap-6 lg:grid-cols-2">
-              {/* Customer details */}
-              <div className="rounded-lg border bg-white p-5">
+              {/* গ্রাহক ও ডেলিভারির তথ্য */}
+              <div className="rounded-lg border bg-card p-5">
                 <h3 className="mb-4 flex items-center gap-2 font-semibold">
                   <ShoppingBag className="h-4 w-4" />
                   গ্রাহক ও ডেলিভারির তথ্য
@@ -585,22 +630,24 @@ function OrderTableRow({
                   </p>
 
                   <p className="flex items-center gap-2">
-                    <Phone className="h-4 w-4 text-gray-400" />
+                    <Phone className="h-4 w-4 text-muted-foreground" />
                     {order.customer_phone}
                   </p>
 
                   {order.customer_email && (
                     <p className="flex items-center gap-2">
-                      <Mail className="h-4 w-4 text-gray-400" />
+                      <Mail className="h-4 w-4 text-muted-foreground" />
                       {order.customer_email}
                     </p>
                   )}
 
                   <div className="flex items-start gap-2">
-                    <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-gray-400" />
+                    <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+
                     <p>
-                      {order.address}, {order.area ? `${order.area}, ` : ""}
-                      {order.district}, {order.division}
+                      {order.address}
+                      {order.area ? `, ${order.area}` : ""}
+                      {`, ${order.district}, ${order.division}`}
                     </p>
                   </div>
 
@@ -627,33 +674,35 @@ function OrderTableRow({
 
                   {order.tracking_info && (
                     <p>
-                      <strong>পার্সেল ট্র্যাকিং:</strong> {order.tracking_info}
+                      <strong>পার্সেল ট্র্যাকিং:</strong>{" "}
+                      {order.tracking_info}
                     </p>
                   )}
 
                   {order.internal_notes && (
                     <p>
-                      <strong>অভ্যন্তরীণ নোট:</strong> {order.internal_notes}
+                      <strong>অভ্যন্তরীণ নোট:</strong>{" "}
+                      {order.internal_notes}
                     </p>
                   )}
                 </div>
               </div>
 
-              {/* Order items */}
-              <div className="rounded-lg border bg-white p-5">
+              {/* অর্ডারকৃত পণ্য */}
+              <div className="rounded-lg border bg-card p-5">
                 <h3 className="mb-4 flex items-center gap-2 font-semibold">
                   <Package className="h-4 w-4" />
                   অর্ডারকৃত পণ্য
                 </h3>
 
                 {loadingItems ? (
-                  <div className="flex items-center gap-2 py-6 text-sm text-gray-500">
+                  <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
                     <Loader2 className="h-4 w-4 animate-spin" />
                     পণ্যের তথ্য লোড হচ্ছে...
                   </div>
                 ) : items.length === 0 ? (
-                  <p className="py-5 text-sm text-gray-500">
-                    এই অর্ডারে কোনো পণ্যের তথ্য পাওয়া যায়নি।
+                  <p className="py-5 text-sm text-muted-foreground">
+                    এই অর্ডারে কোনো পণ্যের তথ্য পাওয়া যায়নি।
                   </p>
                 ) : (
                   <div className="space-y-4">
@@ -669,8 +718,8 @@ function OrderTableRow({
                             className="h-14 w-14 rounded-lg border object-cover"
                           />
                         ) : (
-                          <div className="grid h-14 w-14 place-items-center rounded-lg bg-gray-100">
-                            <Package className="h-6 w-6 text-gray-400" />
+                          <div className="grid h-14 w-14 place-items-center rounded-lg bg-muted">
+                            <Package className="h-6 w-6 text-muted-foreground" />
                           </div>
                         )}
 
@@ -678,12 +727,14 @@ function OrderTableRow({
                           <p className="font-medium">
                             {item.product_name}
                           </p>
+
                           {item.product_model && (
-                            <p className="text-xs text-gray-500">
+                            <p className="text-xs text-muted-foreground">
                               {item.product_model}
                             </p>
                           )}
-                          <p className="mt-1 text-xs text-gray-500">
+
+                          <p className="mt-1 text-xs text-muted-foreground">
                             {formatCurrency(Number(item.unit_price))} ×{" "}
                             {formatNumber(item.quantity)} টি
                           </p>
@@ -699,24 +750,32 @@ function OrderTableRow({
 
                 <div className="mt-4 space-y-2 border-t pt-4 text-sm">
                   <div className="flex justify-between">
-                    <span className="text-gray-500">পণ্যের মোট মূল্য</span>
-                    <span>{formatCurrency(Number(order.subtotal))}</span>
+                    <span className="text-muted-foreground">
+                      পণ্যের মোট মূল্য
+                    </span>
+                    <span>
+                      {formatCurrency(Number(order.subtotal))}
+                    </span>
                   </div>
 
                   <div className="flex justify-between">
-                    <span className="text-gray-500">ডেলিভারি চার্জ</span>
-                    <span>{formatCurrency(Number(order.delivery_fee))}</span>
+                    <span className="text-muted-foreground">
+                      ডেলিভারি চার্জ
+                    </span>
+                    <span>
+                      {formatCurrency(Number(order.delivery_fee))}
+                    </span>
                   </div>
 
                   <div className="flex justify-between">
-                    <span className="text-gray-500">ছাড়</span>
+                    <span className="text-muted-foreground">ছাড়</span>
                     <span>
                       -{formatCurrency(Number(order.discount_amount))}
                     </span>
                   </div>
 
                   {order.coupon_code && (
-                    <p className="text-xs text-gray-500">
+                    <p className="text-xs text-muted-foreground">
                       কুপন কোড: {order.coupon_code}
                     </p>
                   )}
@@ -731,7 +790,7 @@ function OrderTableRow({
               </div>
             </div>
 
-            <p className="mt-4 text-xs text-gray-400">
+            <p className="mt-4 break-all text-xs text-muted-foreground">
               অর্ডার আইডি: {order.id}
               {" · "}
               সর্বশেষ আপডেট: {formatDate(order.updated_at)}
