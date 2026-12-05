@@ -49,14 +49,17 @@ type FilterType = "all" | "low" | "out" | "in_stock";
 type AdjustmentType = "add" | "remove";
 
 const money = (amount: number) =>
-  new Intl.NumberFormat("en-BD", {
+  new Intl.NumberFormat("bn-BD", {
     style: "currency",
     currency: "BDT",
     maximumFractionDigits: 0,
   }).format(amount);
 
+const number = (value: number) =>
+  new Intl.NumberFormat("bn-BD").format(value);
+
 const dateTime = (value: string) =>
-  new Date(value).toLocaleString("en-BD", {
+  new Date(value).toLocaleString("bn-BD", {
     dateStyle: "medium",
     timeStyle: "short",
   });
@@ -108,7 +111,7 @@ function InventoryPage() {
       toast.error(
         error instanceof Error
           ? error.message
-          : "Could not load inventory",
+          : "ইনভেন্টরি লোড করা যায়নি",
       );
     } finally {
       setLoading(false);
@@ -125,14 +128,17 @@ function InventoryPage() {
       (sum, product) => sum + product.stock_qty,
       0,
     );
+
     const lowStock = products.filter(
       (product) =>
         product.stock_qty > 0 &&
         product.stock_qty <= product.low_stock_threshold,
     ).length;
+
     const outOfStock = products.filter(
       (product) => product.stock_qty === 0,
     ).length;
+
     const stockValue = products.reduce(
       (sum, product) => sum + product.stock_qty * product.price,
       0,
@@ -195,19 +201,19 @@ function InventoryPage() {
     const amount = Number(quantity);
 
     if (!Number.isInteger(amount) || amount <= 0) {
-      toast.error("Enter a valid whole-number quantity");
+      toast.error("সঠিক পূর্ণসংখ্যার পরিমাণ লিখুন");
       return;
     }
 
     const delta = adjustmentType === "add" ? amount : -amount;
 
     if (selectedProduct.stock_qty + delta < 0) {
-      toast.error("Stock cannot be reduced below zero");
+      toast.error("স্টকের পরিমাণ শূন্যের নিচে নামানো যাবে না");
       return;
     }
 
     if (!reason.trim()) {
-      toast.error("Please enter a reason for this adjustment");
+      toast.error("স্টক পরিবর্তনের কারণ লিখুন");
       return;
     }
 
@@ -224,8 +230,8 @@ function InventoryPage() {
 
       toast.success(
         adjustmentType === "add"
-          ? "Stock increased successfully"
-          : "Stock reduced successfully",
+          ? "স্টক সফলভাবে যোগ করা হয়েছে"
+          : "স্টক সফলভাবে কমানো হয়েছে",
       );
 
       setSelectedProduct(null);
@@ -238,7 +244,7 @@ function InventoryPage() {
       toast.error(
         error instanceof Error
           ? error.message
-          : "Could not update stock",
+          : "স্টক আপডেট করা যায়নি",
       );
     } finally {
       setSaving(false);
@@ -248,20 +254,20 @@ function InventoryPage() {
   const getStockStatus = (product: Product) => {
     if (product.stock_qty === 0) {
       return {
-        label: "Out of stock",
+        label: "স্টক শেষ",
         className: "bg-red-50 text-red-700",
       };
     }
 
     if (product.stock_qty <= product.low_stock_threshold) {
       return {
-        label: "Low stock",
+        label: "স্টক কম",
         className: "bg-amber-50 text-amber-700",
       };
     }
 
     return {
-      label: "In stock",
+      label: "স্টক আছে",
       className: "bg-emerald-50 text-emerald-700",
     };
   };
@@ -272,10 +278,10 @@ function InventoryPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-gray-900">
-            Inventory
+            ইনভেন্টরি ব্যবস্থাপনা
           </h1>
           <p className="mt-1 text-sm text-gray-500">
-            Monitor product stock and record inventory adjustments.
+            পণ্যের স্টক পর্যবেক্ষণ করুন এবং স্টক যোগ বা বিয়োগের হিসাব রাখুন।
           </p>
         </div>
 
@@ -289,32 +295,35 @@ function InventoryPage() {
             size={16}
             className={refreshing ? "animate-spin" : ""}
           />
-          Refresh
+          রিফ্রেশ করুন
         </button>
       </div>
 
       {/* Summary cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
-          title="Total Stock Units"
-          value={stats.totalUnits.toLocaleString("en-BD")}
+          title="মোট পণ্যের স্টক"
+          value={number(stats.totalUnits)}
           icon={<Boxes size={20} />}
           iconClass="bg-blue-50 text-blue-600"
         />
+
         <StatCard
-          title="Low Stock Products"
-          value={stats.lowStock.toString()}
+          title="কম স্টক থাকা পণ্য"
+          value={number(stats.lowStock)}
           icon={<AlertTriangle size={20} />}
           iconClass="bg-amber-50 text-amber-600"
         />
+
         <StatCard
-          title="Out of Stock"
-          value={stats.outOfStock.toString()}
+          title="স্টক শেষ হওয়া পণ্য"
+          value={number(stats.outOfStock)}
           icon={<Package size={20} />}
           iconClass="bg-red-50 text-red-600"
         />
+
         <StatCard
-          title="Stock Value"
+          title="মোট স্টকের মূল্য"
           value={money(stats.stockValue)}
           icon={<ArrowUpFromLine size={20} />}
           iconClass="bg-emerald-50 text-emerald-600"
@@ -326,10 +335,10 @@ function InventoryPage() {
         <div className="flex flex-col gap-4 border-b border-gray-100 p-5 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <h2 className="font-semibold text-gray-900">
-              Product Stock
+              পণ্যের স্টক তালিকা
             </h2>
             <p className="mt-1 text-sm text-gray-500">
-              {filteredProducts.length} of {products.length} products
+              {number(filteredProducts.length)} / {number(products.length)} টি পণ্য
             </p>
           </div>
 
@@ -342,7 +351,7 @@ function InventoryPage() {
               <input
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search name or model..."
+                placeholder="পণ্যের নাম বা মডেল খুঁজুন..."
                 className="w-full rounded-lg border border-gray-200 py-2.5 pl-9 pr-3 text-sm outline-none transition focus:border-gray-400 sm:w-64"
               />
             </div>
@@ -354,10 +363,10 @@ function InventoryPage() {
               }
               className="rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-gray-400"
             >
-              <option value="all">All products</option>
-              <option value="low">Low stock</option>
-              <option value="out">Out of stock</option>
-              <option value="in_stock">In stock</option>
+              <option value="all">সব পণ্য</option>
+              <option value="low">কম স্টক</option>
+              <option value="out">স্টক শেষ</option>
+              <option value="in_stock">পর্যাপ্ত স্টক</option>
             </select>
           </div>
         </div>
@@ -365,30 +374,30 @@ function InventoryPage() {
         {loading ? (
           <div className="flex min-h-56 items-center justify-center gap-3 text-sm text-gray-500">
             <Loader2 size={20} className="animate-spin" />
-            Loading inventory...
+            ইনভেন্টরি লোড হচ্ছে...
           </div>
         ) : filteredProducts.length === 0 ? (
           <div className="flex min-h-56 flex-col items-center justify-center px-5 text-center">
             <Package size={32} className="text-gray-300" />
             <p className="mt-3 font-medium text-gray-700">
-              No products found
+              কোনো পণ্য পাওয়া যায়নি
             </p>
             <p className="mt-1 text-sm text-gray-500">
-              Try another search term or filter.
+              অন্য কোনো নাম দিয়ে খুঁজুন অথবা ফিল্টার পরিবর্তন করুন।
             </p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[850px] text-left text-sm">
-              <thead className="bg-gray-50 text-xs uppercase tracking-wide text-gray-500">
+              <thead className="bg-gray-50 text-xs tracking-wide text-gray-500">
                 <tr>
-                  <th className="px-5 py-3.5 font-medium">Product</th>
-                  <th className="px-5 py-3.5 font-medium">Price</th>
-                  <th className="px-5 py-3.5 font-medium">Current Stock</th>
-                  <th className="px-5 py-3.5 font-medium">Low Stock Limit</th>
-                  <th className="px-5 py-3.5 font-medium">Status</th>
+                  <th className="px-5 py-3.5 font-medium">পণ্যের নাম</th>
+                  <th className="px-5 py-3.5 font-medium">মূল্য</th>
+                  <th className="px-5 py-3.5 font-medium">বর্তমান স্টক</th>
+                  <th className="px-5 py-3.5 font-medium">কম স্টকের সীমা</th>
+                  <th className="px-5 py-3.5 font-medium">অবস্থা</th>
                   <th className="px-5 py-3.5 text-right font-medium">
-                    Actions
+                    কার্যক্রম
                   </th>
                 </tr>
               </thead>
@@ -407,11 +416,11 @@ function InventoryPage() {
                           {product.name_bn}
                         </div>
                         <div className="mt-1 text-xs text-gray-500">
-                          {product.model || "No model specified"}
+                          {product.model || "মডেল উল্লেখ নেই"}
                         </div>
                       </td>
 
-                      <td className="px-5 py-4 whitespace-nowrap text-gray-700">
+                      <td className="whitespace-nowrap px-5 py-4 text-gray-700">
                         {money(Number(product.price))}
                       </td>
 
@@ -426,15 +435,15 @@ function InventoryPage() {
                                 : "text-gray-900"
                           }`}
                         >
-                          {product.stock_qty}
+                          {number(product.stock_qty)}
                         </span>
                         <span className="ml-1 text-xs text-gray-400">
-                          units
+                          টি
                         </span>
                       </td>
 
                       <td className="px-5 py-4 text-gray-600">
-                        {product.low_stock_threshold} units
+                        {number(product.low_stock_threshold)} টি
                       </td>
 
                       <td className="px-5 py-4">
@@ -455,7 +464,7 @@ function InventoryPage() {
                             className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 px-3 py-2 text-xs font-medium text-emerald-700 transition hover:bg-emerald-50"
                           >
                             <Plus size={14} />
-                            Add
+                            যোগ করুন
                           </button>
 
                           <button
@@ -467,7 +476,7 @@ function InventoryPage() {
                             className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3 py-2 text-xs font-medium text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
                           >
                             <Minus size={14} />
-                            Remove
+                            কমান
                           </button>
                         </div>
                       </td>
@@ -488,42 +497,43 @@ function InventoryPage() {
           </div>
           <div>
             <h2 className="font-semibold text-gray-900">
-              Recent Stock Activity
+              সাম্প্রতিক স্টক পরিবর্তনের ইতিহাস
             </h2>
             <p className="mt-1 text-sm text-gray-500">
-              Latest 30 inventory adjustments.
+              সর্বশেষ ৩০টি স্টক পরিবর্তনের তথ্য।
             </p>
           </div>
         </div>
 
         {loading ? (
           <div className="flex min-h-32 items-center justify-center text-sm text-gray-500">
-            Loading activity...
+            পরিবর্তনের তথ্য লোড হচ্ছে...
           </div>
         ) : logs.length === 0 ? (
           <div className="flex min-h-32 flex-col items-center justify-center text-center">
             <History size={28} className="text-gray-300" />
             <p className="mt-2 text-sm text-gray-500">
-              No inventory activity recorded yet.
+              এখনো কোনো স্টক পরিবর্তনের তথ্য নেই।
             </p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[650px] text-left text-sm">
-              <thead className="bg-gray-50 text-xs uppercase tracking-wide text-gray-500">
+              <thead className="bg-gray-50 text-xs tracking-wide text-gray-500">
                 <tr>
-                  <th className="px-5 py-3 font-medium">Product</th>
-                  <th className="px-5 py-3 font-medium">Change</th>
-                  <th className="px-5 py-3 font-medium">Reason</th>
-                  <th className="px-5 py-3 font-medium">Date</th>
+                  <th className="px-5 py-3 font-medium">পণ্যের নাম</th>
+                  <th className="px-5 py-3 font-medium">পরিবর্তন</th>
+                  <th className="px-5 py-3 font-medium">কারণ</th>
+                  <th className="px-5 py-3 font-medium">তারিখ ও সময়</th>
                 </tr>
               </thead>
+
               <tbody className="divide-y divide-gray-100">
                 {logs.map((log) => (
                   <tr key={log.id}>
                     <td className="px-5 py-4">
                       <div className="font-medium text-gray-900">
-                        {log.products?.name_bn ?? "Deleted product"}
+                        {log.products?.name_bn ?? "মুছে ফেলা পণ্য"}
                       </div>
                       {log.products?.model && (
                         <div className="mt-1 text-xs text-gray-500">
@@ -546,7 +556,7 @@ function InventoryPage() {
                           <ArrowDownToLine size={15} />
                         )}
                         {log.delta > 0 ? "+" : ""}
-                        {log.delta}
+                        {number(log.delta)}
                       </span>
                     </td>
 
@@ -579,10 +589,10 @@ function InventoryPage() {
             <div className="flex items-start justify-between border-b border-gray-100 p-5">
               <div>
                 <h2 className="text-lg font-semibold text-gray-900">
-                  Adjust Stock
+                  স্টক পরিবর্তন করুন
                 </h2>
                 <p className="mt-1 text-sm text-gray-500">
-                  Update the available quantity for this product.
+                  এই পণ্যের মজুতের পরিমাণ আপডেট করুন।
                 </p>
               </div>
 
@@ -591,7 +601,7 @@ function InventoryPage() {
                 onClick={closeAdjustment}
                 disabled={saving}
                 className="rounded-lg p-2 text-gray-400 transition hover:bg-gray-100 hover:text-gray-700"
-                aria-label="Close"
+                aria-label="বন্ধ করুন"
               >
                 <X size={19} />
               </button>
@@ -603,19 +613,19 @@ function InventoryPage() {
                   {selectedProduct.name_bn}
                 </p>
                 <p className="mt-1 text-xs text-gray-500">
-                  {selectedProduct.model || "No model specified"}
+                  {selectedProduct.model || "মডেল উল্লেখ নেই"}
                 </p>
                 <div className="mt-3 flex items-center justify-between text-sm">
-                  <span className="text-gray-500">Current stock</span>
+                  <span className="text-gray-500">বর্তমান স্টক</span>
                   <span className="font-semibold text-gray-900">
-                    {selectedProduct.stock_qty} units
+                    {number(selectedProduct.stock_qty)} টি
                   </span>
                 </div>
               </div>
 
               <div>
                 <label className="mb-2 block text-sm font-medium text-gray-700">
-                  Adjustment type
+                  পরিবর্তনের ধরন
                 </label>
 
                 <div className="grid grid-cols-2 gap-3">
@@ -629,7 +639,7 @@ function InventoryPage() {
                     }`}
                   >
                     <Plus size={16} />
-                    Add stock
+                    স্টক যোগ
                   </button>
 
                   <button
@@ -642,7 +652,7 @@ function InventoryPage() {
                     }`}
                   >
                     <Minus size={16} />
-                    Remove stock
+                    স্টক বিয়োগ
                   </button>
                 </div>
               </div>
@@ -652,7 +662,7 @@ function InventoryPage() {
                   htmlFor="stock-quantity"
                   className="mb-2 block text-sm font-medium text-gray-700"
                 >
-                  Quantity
+                  পরিমাণ
                 </label>
                 <input
                   id="stock-quantity"
@@ -671,7 +681,7 @@ function InventoryPage() {
                   htmlFor="stock-reason"
                   className="mb-2 block text-sm font-medium text-gray-700"
                 >
-                  Reason
+                  পরিবর্তনের কারণ
                 </label>
                 <textarea
                   id="stock-reason"
@@ -681,23 +691,25 @@ function InventoryPage() {
                   onChange={(event) => setReason(event.target.value)}
                   placeholder={
                     adjustmentType === "add"
-                      ? "e.g. New stock received"
-                      : "e.g. Damaged items or stock correction"
+                      ? "যেমন: নতুন পণ্য স্টকে যোগ করা হয়েছে"
+                      : "যেমন: পণ্য নষ্ট হয়েছে অথবা স্টক সংশোধন"
                   }
                   className="w-full resize-none rounded-lg border border-gray-200 px-3 py-2.5 text-sm outline-none focus:border-gray-400"
                 />
               </div>
 
               <div className="flex items-center justify-between rounded-lg border border-gray-100 px-4 py-3 text-sm">
-                <span className="text-gray-500">New stock quantity</span>
+                <span className="text-gray-500">পরিবর্তনের পর স্টক</span>
                 <span className="font-semibold text-gray-900">
-                  {Math.max(
-                    0,
-                    selectedProduct.stock_qty +
-                      (adjustmentType === "add" ? 1 : -1) *
-                        (Number(quantity) || 0),
+                  {number(
+                    Math.max(
+                      0,
+                      selectedProduct.stock_qty +
+                        (adjustmentType === "add" ? 1 : -1) *
+                          (Number(quantity) || 0),
+                    ),
                   )}{" "}
-                  units
+                  টি
                 </span>
               </div>
 
@@ -708,7 +720,7 @@ function InventoryPage() {
                   disabled={saving}
                   className="rounded-lg border border-gray-200 px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
                 >
-                  Cancel
+                  বাতিল
                 </button>
 
                 <button
@@ -724,10 +736,10 @@ function InventoryPage() {
                     <Loader2 size={16} className="animate-spin" />
                   )}
                   {saving
-                    ? "Saving..."
+                    ? "সংরক্ষণ হচ্ছে..."
                     : adjustmentType === "add"
-                      ? "Add Stock"
-                      : "Remove Stock"}
+                      ? "স্টক যোগ করুন"
+                      : "স্টক বিয়োগ করুন"}
                 </button>
               </div>
             </form>
