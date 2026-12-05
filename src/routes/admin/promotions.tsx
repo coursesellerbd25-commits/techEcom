@@ -64,9 +64,13 @@ const emptyForm: CampaignForm = {
 };
 
 const formatDate = (value: string | null) => {
-  if (!value) return "Not set";
+  if (!value) return "নির্ধারণ করা হয়নি";
 
-  return new Date(value).toLocaleString("en-BD", {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return "নির্ধারণ করা হয়নি";
+
+  return date.toLocaleString("bn-BD", {
     dateStyle: "medium",
     timeStyle: "short",
   });
@@ -105,6 +109,13 @@ const getCampaignStatus = (campaign: Campaign): CampaignStatus => {
   }
 
   return "Active";
+};
+
+const statusLabels: Record<CampaignStatus, string> = {
+  Active: "চলমান",
+  Scheduled: "নির্ধারিত",
+  Expired: "মেয়াদ শেষ",
+  Inactive: "নিষ্ক্রিয়",
 };
 
 const statusStyles: Record<CampaignStatus, string> = {
@@ -147,7 +158,7 @@ function PromotionsPage() {
       toast.error(
         error instanceof Error
           ? error.message
-          : "Could not load promotions",
+          : "প্রমোশন লোড করা যায়নি।",
       );
     } finally {
       setLoading(false);
@@ -266,17 +277,17 @@ function PromotionsPage() {
     const title = form.title_bn.trim();
 
     if (!title) {
-      toast.error("Please enter a campaign title.");
+      toast.error("প্রমোশনের শিরোনাম লিখুন।");
       return;
     }
 
     if (!isValidUrl(form.image_url)) {
-      toast.error("Enter a valid image URL starting with http:// or https://.");
+      toast.error("সঠিক ছবি URL দিন। URL অবশ্যই http:// অথবা https:// দিয়ে শুরু হতে হবে।");
       return;
     }
 
     if (!isValidUrl(form.cta_url)) {
-      toast.error("Enter a valid CTA link starting with http:// or https://.");
+      toast.error("সঠিক লিংক দিন। URL অবশ্যই http:// অথবা https:// দিয়ে শুরু হতে হবে।");
       return;
     }
 
@@ -288,7 +299,7 @@ function PromotionsPage() {
       endAt &&
       endAt.getTime() <= startAt.getTime()
     ) {
-      toast.error("End date must be later than the start date.");
+      toast.error("শেষের তারিখ ও সময় শুরুর তারিখ ও সময়ের পরে হতে হবে।");
       return;
     }
 
@@ -314,7 +325,7 @@ function PromotionsPage() {
 
         if (error) throw error;
 
-        toast.success("Promotion updated successfully.");
+        toast.success("প্রমোশন সফলভাবে আপডেট হয়েছে।");
       } else {
         const { error } = await supabase
           .from("campaigns")
@@ -322,7 +333,7 @@ function PromotionsPage() {
 
         if (error) throw error;
 
-        toast.success("Promotion created successfully.");
+        toast.success("নতুন প্রমোশন সফলভাবে তৈরি হয়েছে।");
       }
 
       setModalOpen(false);
@@ -335,7 +346,7 @@ function PromotionsPage() {
       toast.error(
         error instanceof Error
           ? error.message
-          : "Could not save promotion",
+          : "প্রমোশন সংরক্ষণ করা যায়নি।",
       );
     } finally {
       setSaving(false);
@@ -355,8 +366,8 @@ function PromotionsPage() {
 
       toast.success(
         campaign.is_active
-          ? "Promotion deactivated."
-          : "Promotion activated.",
+          ? "প্রমোশন নিষ্ক্রিয় করা হয়েছে।"
+          : "প্রমোশন সক্রিয় করা হয়েছে।",
       );
 
       await loadCampaigns(true);
@@ -365,7 +376,7 @@ function PromotionsPage() {
       toast.error(
         error instanceof Error
           ? error.message
-          : "Could not update promotion status",
+          : "প্রমোশনের অবস্থা পরিবর্তন করা যায়নি।",
       );
     } finally {
       setUpdatingId(null);
@@ -374,7 +385,7 @@ function PromotionsPage() {
 
   const deleteCampaign = async (campaign: Campaign) => {
     const confirmed = window.confirm(
-      `Delete promotion "${campaign.title_bn}"? This action cannot be undone.`,
+      `আপনি কি "${campaign.title_bn}" প্রমোশনটি মুছে ফেলতে চান? এই কাজটি আর ফিরিয়ে আনা যাবে না।`,
     );
 
     if (!confirmed) return;
@@ -389,14 +400,14 @@ function PromotionsPage() {
 
       if (error) throw error;
 
-      toast.success("Promotion deleted.");
+      toast.success("প্রমোশন মুছে ফেলা হয়েছে।");
       await loadCampaigns(true);
     } catch (error) {
       console.error("Campaign delete error:", error);
       toast.error(
         error instanceof Error
           ? error.message
-          : "Could not delete promotion",
+          : "প্রমোশন মুছে ফেলা যায়নি।",
       );
     } finally {
       setUpdatingId(null);
@@ -405,14 +416,14 @@ function PromotionsPage() {
 
   return (
     <div className="space-y-6 pb-10">
-      {/* Header */}
+      {/* শিরোনাম */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-gray-900">
-            Promotions
+            প্রমোশন ব্যবস্থাপনা
           </h1>
           <p className="mt-1 text-sm text-gray-500">
-            Manage campaign banners, promotional messages, and schedules.
+            ক্যাম্পেইন ব্যানার, প্রচারমূলক বার্তা এবং সময়সূচি পরিচালনা করুন।
           </p>
         </div>
 
@@ -427,7 +438,7 @@ function PromotionsPage() {
               size={16}
               className={refreshing ? "animate-spin" : ""}
             />
-            Refresh
+            রিফ্রেশ
           </button>
 
           <button
@@ -436,51 +447,52 @@ function PromotionsPage() {
             className="inline-flex items-center justify-center gap-2 rounded-lg bg-gray-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-gray-800"
           >
             <Plus size={17} />
-            Create Promotion
+            নতুন প্রমোশন তৈরি করুন
           </button>
         </div>
       </div>
 
-      {/* Stats */}
+      {/* পরিসংখ্যান */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
-          title="Total Promotions"
-          value={stats.total.toString()}
+          title="মোট প্রমোশন"
+          value={stats.total.toLocaleString("bn-BD")}
           icon={<Megaphone size={20} />}
           iconClass="bg-blue-50 text-blue-600"
         />
 
         <StatCard
-          title="Currently Active"
-          value={stats.active.toString()}
+          title="বর্তমানে চলমান"
+          value={stats.active.toLocaleString("bn-BD")}
           icon={<CheckCircle2 size={20} />}
           iconClass="bg-emerald-50 text-emerald-600"
         />
 
         <StatCard
-          title="Scheduled"
-          value={stats.scheduled.toString()}
+          title="নির্ধারিত প্রমোশন"
+          value={stats.scheduled.toLocaleString("bn-BD")}
           icon={<CalendarClock size={20} />}
           iconClass="bg-violet-50 text-violet-600"
         />
 
         <StatCard
-          title="Expired / Inactive"
-          value={(stats.expired + stats.inactive).toString()}
+          title="মেয়াদ শেষ / নিষ্ক্রিয়"
+          value={(stats.expired + stats.inactive).toLocaleString("bn-BD")}
           icon={<XCircle size={20} />}
           iconClass="bg-amber-50 text-amber-600"
         />
       </div>
 
-      {/* Campaign list */}
+      {/* প্রমোশন তালিকা */}
       <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">
         <div className="flex flex-col gap-4 border-b border-gray-100 p-5 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <h2 className="font-semibold text-gray-900">
-              All Promotions
+              সকল প্রমোশন
             </h2>
             <p className="mt-1 text-sm text-gray-500">
-              {filteredCampaigns.length} of {campaigns.length} campaigns
+              {filteredCampaigns.length.toLocaleString("bn-BD")}টি দেখানো হচ্ছে, মোট{" "}
+              {campaigns.length.toLocaleString("bn-BD")}টি
             </p>
           </div>
 
@@ -493,7 +505,7 @@ function PromotionsPage() {
               <input
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search promotions..."
+                placeholder="প্রমোশন খুঁজুন..."
                 className="w-full rounded-lg border border-gray-200 py-2.5 pl-9 pr-3 text-sm outline-none transition focus:border-gray-400 sm:w-64"
               />
             </div>
@@ -503,11 +515,11 @@ function PromotionsPage() {
               onChange={(event) => setStatusFilter(event.target.value)}
               className="rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-gray-400"
             >
-              <option value="all">All statuses</option>
-              <option value="active">Active</option>
-              <option value="scheduled">Scheduled</option>
-              <option value="expired">Expired</option>
-              <option value="inactive">Inactive</option>
+              <option value="all">সকল অবস্থা</option>
+              <option value="active">চলমান</option>
+              <option value="scheduled">নির্ধারিত</option>
+              <option value="expired">মেয়াদ শেষ</option>
+              <option value="inactive">নিষ্ক্রিয়</option>
             </select>
           </div>
         </div>
@@ -515,16 +527,16 @@ function PromotionsPage() {
         {loading ? (
           <div className="flex min-h-56 items-center justify-center gap-3 text-sm text-gray-500">
             <Loader2 size={20} className="animate-spin" />
-            Loading promotions...
+            প্রমোশন লোড হচ্ছে...
           </div>
         ) : filteredCampaigns.length === 0 ? (
           <div className="flex min-h-56 flex-col items-center justify-center px-5 text-center">
             <Megaphone size={34} className="text-gray-300" />
             <p className="mt-3 font-medium text-gray-700">
-              No promotions found
+              কোনো প্রমোশন পাওয়া যায়নি
             </p>
             <p className="mt-1 text-sm text-gray-500">
-              Create a promotion or try another search or filter.
+              নতুন প্রমোশন তৈরি করুন অথবা অন্য কিছু লিখে খুঁজুন।
             </p>
           </div>
         ) : (
@@ -537,7 +549,7 @@ function PromotionsPage() {
                   key={campaign.id}
                   className="flex flex-col gap-4 p-5 transition hover:bg-gray-50/60 lg:flex-row lg:items-center"
                 >
-                  {/* Image */}
+                  {/* ছবি */}
                   <div className="h-28 w-full shrink-0 overflow-hidden rounded-lg border border-gray-100 bg-gray-50 sm:w-44">
                     {campaign.image_url ? (
                       <img
@@ -551,12 +563,12 @@ function PromotionsPage() {
                     ) : (
                       <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-gray-300">
                         <ImageIcon size={27} />
-                        <span className="text-xs">No image</span>
+                        <span className="text-xs">ছবি নেই</span>
                       </div>
                     )}
                   </div>
 
-                  {/* Details */}
+                  {/* বিস্তারিত */}
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="font-semibold text-gray-900">
@@ -566,7 +578,7 @@ function PromotionsPage() {
                       <span
                         className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${statusStyles[status]}`}
                       >
-                        {status}
+                        {statusLabels[status]}
                       </span>
                     </div>
 
@@ -586,12 +598,12 @@ function PromotionsPage() {
                     <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-xs text-gray-500">
                       <span className="inline-flex items-center gap-1.5">
                         <CalendarClock size={14} />
-                        Starts: {formatDate(campaign.start_at)}
+                        শুরু: {formatDate(campaign.start_at)}
                       </span>
 
                       <span className="inline-flex items-center gap-1.5">
                         <Clock3 size={14} />
-                        Ends: {formatDate(campaign.end_at)}
+                        শেষ: {formatDate(campaign.end_at)}
                       </span>
 
                       {campaign.cta_url && (
@@ -601,20 +613,21 @@ function PromotionsPage() {
                           rel="noreferrer"
                           className="inline-flex items-center gap-1 text-blue-600 hover:underline"
                         >
-                          CTA link
+                          প্রচারণার লিংক
                           <ExternalLink size={12} />
                         </a>
                       )}
                     </div>
                   </div>
 
-                  {/* Actions */}
+                  {/* কার্যক্রম */}
                   <div className="flex shrink-0 items-center gap-2 lg:justify-end">
                     <button
                       type="button"
                       onClick={() => openEditModal(campaign)}
                       disabled={updatingId === campaign.id}
-                      title="Edit promotion"
+                      title="প্রমোশন সম্পাদনা"
+                      aria-label="প্রমোশন সম্পাদনা"
                       className="rounded-lg border border-gray-200 p-2.5 text-gray-600 transition hover:bg-gray-100 disabled:opacity-50"
                     >
                       <Edit2 size={16} />
@@ -626,8 +639,13 @@ function PromotionsPage() {
                       disabled={updatingId === campaign.id}
                       title={
                         campaign.is_active
-                          ? "Deactivate promotion"
-                          : "Activate promotion"
+                          ? "প্রমোশন নিষ্ক্রিয় করুন"
+                          : "প্রমোশন সক্রিয় করুন"
+                      }
+                      aria-label={
+                        campaign.is_active
+                          ? "প্রমোশন নিষ্ক্রিয় করুন"
+                          : "প্রমোশন সক্রিয় করুন"
                       }
                       className={`rounded-lg border p-2.5 transition disabled:opacity-50 ${
                         campaign.is_active
@@ -648,7 +666,8 @@ function PromotionsPage() {
                       type="button"
                       onClick={() => void deleteCampaign(campaign)}
                       disabled={updatingId === campaign.id}
-                      title="Delete promotion"
+                      title="প্রমোশন মুছে ফেলুন"
+                      aria-label="প্রমোশন মুছে ফেলুন"
                       className="rounded-lg border border-red-200 p-2.5 text-red-600 transition hover:bg-red-50 disabled:opacity-50"
                     >
                       <Trash2 size={16} />
@@ -661,7 +680,7 @@ function PromotionsPage() {
         )}
       </section>
 
-      {/* Create / Edit modal */}
+      {/* নতুন / সম্পাদনা মডাল */}
       {modalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4"
@@ -674,11 +693,11 @@ function PromotionsPage() {
               <div>
                 <h2 className="text-lg font-semibold text-gray-900">
                   {editingCampaign
-                    ? "Edit Promotion"
-                    : "Create Promotion"}
+                    ? "প্রমোশন সম্পাদনা"
+                    : "নতুন প্রমোশন তৈরি করুন"}
                 </h2>
                 <p className="mt-1 text-sm text-gray-500">
-                  Add campaign details and configure its visibility period.
+                  প্রমোশনের তথ্য দিন এবং প্রদর্শনের সময় নির্ধারণ করুন।
                 </p>
               </div>
 
@@ -686,7 +705,7 @@ function PromotionsPage() {
                 type="button"
                 onClick={closeModal}
                 disabled={saving}
-                aria-label="Close"
+                aria-label="বন্ধ করুন"
                 className="rounded-lg p-2 text-gray-400 transition hover:bg-gray-100 hover:text-gray-700"
               >
                 <X size={19} />
@@ -694,13 +713,13 @@ function PromotionsPage() {
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-5 p-5">
-              {/* Title */}
+              {/* শিরোনাম */}
               <div>
                 <label
                   htmlFor="campaign-title"
                   className="mb-2 block text-sm font-medium text-gray-700"
                 >
-                  Campaign Title (Bangla) *
+                  প্রমোশনের শিরোনাম *
                 </label>
                 <input
                   id="campaign-title"
@@ -714,13 +733,13 @@ function PromotionsPage() {
                 />
               </div>
 
-              {/* Subtitle */}
+              {/* বিবরণ */}
               <div>
                 <label
                   htmlFor="campaign-subtitle"
                   className="mb-2 block text-sm font-medium text-gray-700"
                 >
-                  Subtitle / Description
+                  উপশিরোনাম / বিবরণ
                 </label>
                 <textarea
                   id="campaign-subtitle"
@@ -734,13 +753,13 @@ function PromotionsPage() {
                 />
               </div>
 
-              {/* Badge */}
+              {/* ব্যাজ */}
               <div>
                 <label
                   htmlFor="campaign-badge"
                   className="mb-2 block text-sm font-medium text-gray-700"
                 >
-                  Badge Text
+                  ব্যাজের লেখা
                 </label>
                 <input
                   id="campaign-badge"
@@ -748,18 +767,18 @@ function PromotionsPage() {
                   onChange={(event) =>
                     updateForm("badge_bn", event.target.value)
                   }
-                  placeholder="e.g. ঈদ অফার, সীমিত সময়"
+                  placeholder="যেমন: ঈদ অফার, সীমিত সময়"
                   className="w-full rounded-lg border border-gray-200 px-3 py-2.5 text-sm outline-none focus:border-gray-400"
                 />
               </div>
 
-              {/* Image URL */}
+              {/* ছবির লিংক */}
               <div>
                 <label
                   htmlFor="campaign-image"
                   className="mb-2 block text-sm font-medium text-gray-700"
                 >
-                  Campaign Image URL
+                  প্রমোশনের ছবির লিংক
                 </label>
                 <input
                   id="campaign-image"
@@ -776,7 +795,7 @@ function PromotionsPage() {
                   <div className="mt-3 overflow-hidden rounded-lg border border-gray-200 bg-gray-50">
                     <img
                       src={form.image_url}
-                      alt="Campaign preview"
+                      alt="প্রমোশনের ছবির প্রিভিউ"
                       className="max-h-48 w-full object-contain"
                       onError={(event) => {
                         event.currentTarget.style.display = "none";
@@ -786,13 +805,13 @@ function PromotionsPage() {
                 )}
               </div>
 
-              {/* CTA */}
+              {/* প্রচারণার লিংক */}
               <div>
                 <label
                   htmlFor="campaign-cta"
                   className="mb-2 block text-sm font-medium text-gray-700"
                 >
-                  Call-to-Action Link
+                  বাটনের লিংক
                 </label>
                 <input
                   id="campaign-cta"
@@ -805,18 +824,18 @@ function PromotionsPage() {
                   className="w-full rounded-lg border border-gray-200 px-3 py-2.5 text-sm outline-none focus:border-gray-400"
                 />
                 <p className="mt-1 text-xs text-gray-400">
-                  Where customers should go when they click the campaign.
+                  গ্রাহক প্রমোশনে ক্লিক করলে এই লিংকে যাবেন।
                 </p>
               </div>
 
-              {/* Schedule */}
+              {/* সময়সূচি */}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label
                     htmlFor="campaign-start"
                     className="mb-2 block text-sm font-medium text-gray-700"
                   >
-                    Start Date & Time
+                    শুরুর তারিখ ও সময়
                   </label>
                   <input
                     id="campaign-start"
@@ -834,7 +853,7 @@ function PromotionsPage() {
                     htmlFor="campaign-end"
                     className="mb-2 block text-sm font-medium text-gray-700"
                   >
-                    End Date & Time
+                    শেষের তারিখ ও সময়
                   </label>
                   <input
                     id="campaign-end"
@@ -848,15 +867,14 @@ function PromotionsPage() {
                 </div>
               </div>
 
-              {/* Active status */}
+              {/* সক্রিয় অবস্থা */}
               <label className="flex cursor-pointer items-center justify-between rounded-xl border border-gray-200 p-4">
                 <div>
                   <p className="text-sm font-medium text-gray-800">
-                    Promotion enabled
+                    প্রমোশন সক্রিয় রাখুন
                   </p>
                   <p className="mt-1 text-xs text-gray-500">
-                    The campaign can appear publicly when active and within
-                    its scheduled dates.
+                    সক্রিয় থাকলে এবং নির্ধারিত সময়ের মধ্যে থাকলে প্রমোশনটি ওয়েবসাইটে দেখা যাবে।
                   </p>
                 </div>
 
@@ -877,7 +895,7 @@ function PromotionsPage() {
                   disabled={saving}
                   className="rounded-lg border border-gray-200 px-4 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:opacity-50"
                 >
-                  Cancel
+                  বাতিল
                 </button>
 
                 <button
@@ -889,10 +907,10 @@ function PromotionsPage() {
                     <Loader2 size={16} className="animate-spin" />
                   )}
                   {saving
-                    ? "Saving..."
+                    ? "সংরক্ষণ হচ্ছে..."
                     : editingCampaign
-                      ? "Save Changes"
-                      : "Create Promotion"}
+                      ? "পরিবর্তন সংরক্ষণ করুন"
+                      : "প্রমোশন তৈরি করুন"}
                 </button>
               </div>
             </form>
