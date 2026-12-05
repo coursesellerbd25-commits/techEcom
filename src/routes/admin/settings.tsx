@@ -26,9 +26,9 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
-import { AdminHeader } from "@/components/admin/AdminHeader";
-import { AdminSidebar } from "@/components/admin/AdminSidebar";
-import { AdminStats } from "@/components/admin/AdminStats";
+import AdminHeader from "@/components/admin/AdminHeader";
+import AdminSidebar from "@/components/admin/AdminSidebar";
+import AdminStats from "@/components/admin/AdminStats";
 
 export const Route = createFileRoute("/admin/settings")({
   component: SettingsPage,
