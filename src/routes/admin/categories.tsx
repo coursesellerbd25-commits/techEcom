@@ -1,6 +1,12 @@
 
 import { createFileRoute } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+} from "react";
 import {
   Plus,
   Search,
@@ -64,9 +70,8 @@ function AdminCategories() {
   const [statusFilter, setStatusFilter] = useState("all");
 
   const [modalOpen, setModalOpen] = useState(false);
-  const [editingCategory, setEditingCategory] = useState<Category | null>(
-    null
-  );
+  const [editingCategory, setEditingCategory] =
+    useState<Category | null>(null);
   const [form, setForm] = useState<CategoryForm>(EMPTY_FORM);
 
   const [saving, setSaving] = useState(false);
@@ -97,10 +102,11 @@ function AdminCategories() {
       setCategories((data ?? []) as Category[]);
     } catch (err) {
       console.error("Categories loading failed:", err);
+
       setError(
         err instanceof Error
           ? err.message
-          : "Could not load categories."
+          : "ক্যাটাগরির তথ্য লোড করা যায়নি।"
       );
     } finally {
       setLoading(false);
@@ -137,28 +143,28 @@ function AdminCategories() {
 
   const summary = [
     {
-      label: "Total categories",
+      label: "মোট ক্যাটাগরি",
       value: categories.length,
       icon: Tag,
       color: "text-blue-600",
       bg: "bg-blue-50",
     },
     {
-      label: "Active categories",
+      label: "সক্রিয় ক্যাটাগরি",
       value: categories.filter((c) => c.is_active).length,
       icon: Eye,
       color: "text-green-600",
       bg: "bg-green-50",
     },
     {
-      label: "Inactive categories",
+      label: "নিষ্ক্রিয় ক্যাটাগরি",
       value: categories.filter((c) => !c.is_active).length,
       icon: EyeOff,
       color: "text-gray-600",
       bg: "bg-gray-100",
     },
     {
-      label: "Products across categories",
+      label: "মোট পণ্য",
       value: totalProducts,
       icon: Package,
       color: "text-purple-600",
@@ -178,10 +184,12 @@ function AdminCategories() {
 
   function openCreateModal() {
     setEditingCategory(null);
+
     setForm({
       ...EMPTY_FORM,
       sort_order: String(categories.length),
     });
+
     setModalOpen(true);
   }
 
@@ -200,20 +208,20 @@ function AdminCategories() {
     setModalOpen(true);
   }
 
-  async function saveCategory(e: React.FormEvent<HTMLFormElement>) {
+  async function saveCategory(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
 
     const name = form.name_bn.trim();
     const slug = form.slug.trim().toLowerCase();
 
     if (!name || !slug) {
-      toast.error("Category name and slug are required.");
+      toast.error("ক্যাটাগরির নাম ও স্লাগ পূরণ করুন।");
       return;
     }
 
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
       toast.error(
-        "Slug must contain lowercase English letters, numbers and hyphens."
+        "স্লাগে শুধু ছোট হাতের ইংরেজি অক্ষর, সংখ্যা ও হাইফেন ব্যবহার করুন।"
       );
       return;
     }
@@ -221,7 +229,7 @@ function AdminCategories() {
     const sortOrder = Number(form.sort_order);
 
     if (!Number.isInteger(sortOrder) || sortOrder < 0) {
-      toast.error("Please enter a valid display order.");
+      toast.error("সঠিক প্রদর্শন ক্রম লিখুন।");
       return;
     }
 
@@ -233,7 +241,7 @@ function AdminCategories() {
           throw new Error();
         }
       } catch {
-        toast.error("Please enter a valid image URL.");
+        toast.error("সঠিক ছবির URL লিখুন।");
         return;
       }
     }
@@ -258,7 +266,7 @@ function AdminCategories() {
 
         if (error) throw error;
 
-        toast.success("Category updated successfully.");
+        toast.success("ক্যাটাগরি সফলভাবে আপডেট হয়েছে।");
       } else {
         const { error } = await supabase
           .from("categories")
@@ -266,17 +274,18 @@ function AdminCategories() {
 
         if (error) throw error;
 
-        toast.success("Category created successfully.");
+        toast.success("নতুন ক্যাটাগরি তৈরি হয়েছে।");
       }
 
       setModalOpen(false);
       await loadCategories();
     } catch (err) {
       console.error("Category save failed:", err);
+
       toast.error(
         err instanceof Error
           ? err.message
-          : "Could not save category."
+          : "ক্যাটাগরি সংরক্ষণ করা যায়নি।"
       );
     } finally {
       setSaving(false);
@@ -296,14 +305,14 @@ function AdminCategories() {
 
       toast.success(
         category.is_active
-          ? "Category deactivated."
-          : "Category activated."
+          ? "ক্যাটাগরি নিষ্ক্রিয় করা হয়েছে।"
+          : "ক্যাটাগরি সক্রিয় করা হয়েছে।"
       );
 
       await loadCategories();
     } catch (err) {
       console.error("Category status update failed:", err);
-      toast.error("Could not update category status.");
+      toast.error("ক্যাটাগরির অবস্থা পরিবর্তন করা যায়নি।");
     }
   }
 
@@ -312,8 +321,8 @@ function AdminCategories() {
 
     const message =
       productCount > 0
-        ? `"${category.name_bn}" has ${productCount} associated products. Deleting it will remove the category association from those products. Continue?`
-        : `Delete "${category.name_bn}"? This action cannot be undone.`;
+        ? `"${category.name_bn}" ক্যাটাগরিতে ${productCount.toLocaleString("bn-BD")}টি পণ্য রয়েছে। মুছে ফেললে পণ্যগুলোর ক্যাটাগরি সংযোগও মুছে যেতে পারে। আপনি কি নিশ্চিত?`
+        : `"${category.name_bn}" ক্যাটাগরিটি মুছে ফেলতে চান? এই কাজটি ফিরিয়ে নেওয়া যাবে না।`;
 
     if (!window.confirm(message)) return;
 
@@ -327,14 +336,15 @@ function AdminCategories() {
 
       if (error) throw error;
 
-      toast.success("Category deleted successfully.");
+      toast.success("ক্যাটাগরি মুছে ফেলা হয়েছে।");
       await loadCategories();
     } catch (err) {
       console.error("Category deletion failed:", err);
+
       toast.error(
         err instanceof Error
           ? err.message
-          : "Could not delete category."
+          : "ক্যাটাগরি মুছে ফেলা যায়নি।"
       );
     } finally {
       setDeleting(null);
@@ -354,17 +364,20 @@ function AdminCategories() {
       <div className="grid min-h-[70vh] place-items-center p-5">
         <div className="max-w-md text-center">
           <AlertTriangle className="mx-auto h-10 w-10 text-red-500" />
-          <h2 className="mt-3 font-semibold">
-            Could not load categories
+
+          <h2 className="mt-3 font-semibold text-[#003135]">
+            ক্যাটাগরির তথ্য লোড করা যায়নি
           </h2>
+
           <p className="mt-2 break-words text-sm text-gray-500">
             {error}
           </p>
+
           <button
             onClick={() => void loadCategories()}
             className="mt-5 rounded-lg bg-primary px-5 py-2.5 text-sm text-white"
           >
-            Try again
+            আবার চেষ্টা করুন
           </button>
         </div>
       </div>
@@ -373,24 +386,25 @@ function AdminCategories() {
 
   return (
     <main className="min-h-screen bg-gray-50 p-4 sm:p-6 lg:p-8">
-      {/* Header */}
+      {/* শিরোনাম */}
       <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-[#003135]">
-            Category Management
+            ক্যাটাগরি ব্যবস্থাপনা
           </h1>
+
           <p className="mt-1 text-sm text-gray-500">
-            Organize and manage your product categories.
+            আপনার পণ্যের ক্যাটাগরিগুলো তৈরি করুন এবং পরিচালনা করুন।
           </p>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             onClick={() => void loadCategories()}
             className="flex items-center gap-2 rounded-lg border bg-white px-4 py-2.5 text-sm font-medium hover:bg-gray-50"
           >
             <RefreshCw className="h-4 w-4" />
-            Refresh
+            রিফ্রেশ
           </button>
 
           <button
@@ -398,12 +412,12 @@ function AdminCategories() {
             className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-white hover:opacity-90"
           >
             <Plus className="h-4 w-4" />
-            Add Category
+            নতুন ক্যাটাগরি
           </button>
         </div>
       </div>
 
-      {/* Summary */}
+      {/* পরিসংখ্যান */}
       <div className="mb-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {summary.map((item) => (
           <div
@@ -411,27 +425,31 @@ function AdminCategories() {
             className="rounded-xl border bg-white p-5 shadow-sm"
           >
             <div className="flex items-center justify-between">
-              <p className="text-sm text-gray-500">{item.label}</p>
+              <p className="text-sm text-gray-500">
+                {item.label}
+              </p>
+
               <div className={`rounded-lg p-3 ${item.bg}`}>
                 <item.icon className={`h-5 w-5 ${item.color}`} />
               </div>
             </div>
 
             <p className="mt-4 text-2xl font-bold text-[#003135]">
-              {item.value.toLocaleString("en-BD")}
+              {item.value.toLocaleString("bn-BD")}
             </p>
           </div>
         ))}
       </div>
 
-      {/* Search and filters */}
+      {/* অনুসন্ধান ও ফিল্টার */}
       <div className="mb-5 flex flex-col gap-3 rounded-xl border bg-white p-4 sm:flex-row">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search categories by name or slug..."
+            placeholder="নাম অথবা স্লাগ দিয়ে ক্যাটাগরি খুঁজুন..."
             className="w-full rounded-lg border py-2.5 pl-10 pr-4 text-sm outline-none focus:ring-2 focus:ring-primary/30"
           />
         </div>
@@ -441,31 +459,36 @@ function AdminCategories() {
           onChange={(e) => setStatusFilter(e.target.value)}
           className="rounded-lg border bg-white px-4 py-2.5 text-sm"
         >
-          <option value="all">All categories</option>
-          <option value="active">Active</option>
-          <option value="inactive">Inactive</option>
+          <option value="all">সব ক্যাটাগরি</option>
+          <option value="active">সক্রিয়</option>
+          <option value="inactive">নিষ্ক্রিয়</option>
         </select>
       </div>
 
-      {/* Categories table */}
+      {/* ক্যাটাগরি তালিকা */}
       <section className="overflow-hidden rounded-xl border bg-white shadow-sm">
         <div className="border-b px-5 py-4">
           <h2 className="font-semibold text-[#003135]">
-            All Categories
+            সকল ক্যাটাগরি
           </h2>
+
           <p className="mt-1 text-xs text-gray-500">
-            Showing {filteredCategories.length} of {categories.length} categories
+            মোট{" "}
+            {categories.length.toLocaleString("bn-BD")}টির মধ্যে{" "}
+            {filteredCategories.length.toLocaleString("bn-BD")}টি দেখানো হচ্ছে
           </p>
         </div>
 
         {filteredCategories.length === 0 ? (
           <div className="p-12 text-center">
             <Tag className="mx-auto h-10 w-10 text-gray-300" />
+
             <p className="mt-3 font-medium text-gray-600">
-              No categories found
+              কোনো ক্যাটাগরি পাওয়া যায়নি
             </p>
+
             <p className="mt-1 text-sm text-gray-400">
-              Try another search or add a new category.
+              অন্য কিছু লিখে খুঁজুন অথবা নতুন ক্যাটাগরি তৈরি করুন।
             </p>
           </div>
         ) : (
@@ -473,18 +496,33 @@ function AdminCategories() {
             <table className="w-full min-w-[750px] text-left text-sm">
               <thead className="bg-gray-50 text-gray-500">
                 <tr>
-                  <th className="px-5 py-3 font-medium">Category</th>
-                  <th className="px-4 py-3 font-medium">Slug</th>
-                  <th className="px-4 py-3 font-medium">Products</th>
-                  <th className="px-4 py-3 font-medium">Display order</th>
-                  <th className="px-4 py-3 font-medium">Status</th>
-                  <th className="px-4 py-3 font-medium">Actions</th>
+                  <th className="px-5 py-3 font-medium">
+                    ক্যাটাগরি
+                  </th>
+                  <th className="px-4 py-3 font-medium">
+                    স্লাগ
+                  </th>
+                  <th className="px-4 py-3 font-medium">
+                    পণ্যের সংখ্যা
+                  </th>
+                  <th className="px-4 py-3 font-medium">
+                    প্রদর্শন ক্রম
+                  </th>
+                  <th className="px-4 py-3 font-medium">
+                    অবস্থা
+                  </th>
+                  <th className="px-4 py-3 font-medium">
+                    কার্যক্রম
+                  </th>
                 </tr>
               </thead>
 
               <tbody className="divide-y">
                 {filteredCategories.map((category) => (
-                  <tr key={category.id} className="hover:bg-gray-50">
+                  <tr
+                    key={category.id}
+                    className="hover:bg-gray-50"
+                  >
                     <td className="px-5 py-4">
                       <div className="flex items-center gap-3">
                         {category.image_url ? (
@@ -505,9 +543,10 @@ function AdminCategories() {
                           <p className="font-semibold text-[#003135]">
                             {category.name_bn}
                           </p>
+
                           {category.icon && (
                             <p className="mt-1 text-xs text-gray-400">
-                              Icon: {category.icon}
+                              আইকন: {category.icon}
                             </p>
                           )}
                         </div>
@@ -521,14 +560,14 @@ function AdminCategories() {
                     <td className="px-4 py-4">
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-xs font-medium text-blue-700">
                         <Package className="h-3.5 w-3.5" />
-                        {category.products?.[0]?.count ?? 0}
+                        {(category.products?.[0]?.count ?? 0).toLocaleString("bn-BD")}
                       </span>
                     </td>
 
                     <td className="px-4 py-4">
                       <span className="inline-flex items-center gap-1 text-gray-600">
                         <GripVertical className="h-4 w-4 text-gray-400" />
-                        {category.sort_order}
+                        {category.sort_order.toLocaleString("bn-BD")}
                       </span>
                     </td>
 
@@ -541,7 +580,7 @@ function AdminCategories() {
                             : "bg-gray-100 text-gray-600"
                         }`}
                       >
-                        {category.is_active ? "Active" : "Inactive"}
+                        {category.is_active ? "সক্রিয়" : "নিষ্ক্রিয়"}
                       </button>
                     </td>
 
@@ -549,7 +588,8 @@ function AdminCategories() {
                       <div className="flex items-center gap-2">
                         <button
                           onClick={() => openEditModal(category)}
-                          title="Edit category"
+                          title="সম্পাদনা করুন"
+                          aria-label="ক্যাটাগরি সম্পাদনা করুন"
                           className="rounded-lg border p-2 text-blue-600 hover:bg-blue-50"
                         >
                           <Pencil className="h-4 w-4" />
@@ -558,7 +598,8 @@ function AdminCategories() {
                         <button
                           onClick={() => void deleteCategory(category)}
                           disabled={deleting === category.id}
-                          title="Delete category"
+                          title="মুছে ফেলুন"
+                          aria-label="ক্যাটাগরি মুছে ফেলুন"
                           className="rounded-lg border p-2 text-red-600 hover:bg-red-50 disabled:opacity-50"
                         >
                           {deleting === category.id ? (
@@ -577,23 +618,27 @@ function AdminCategories() {
         )}
       </section>
 
-      {/* Create / Edit modal */}
+      {/* নতুন / সম্পাদনা মডাল */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4 sm:p-6">
           <div className="my-auto w-full max-w-xl rounded-2xl bg-white shadow-xl">
             <div className="flex items-center justify-between border-b p-5">
               <div>
                 <h2 className="text-lg font-bold text-[#003135]">
-                  {editingCategory ? "Edit Category" : "Add New Category"}
+                  {editingCategory
+                    ? "ক্যাটাগরি সম্পাদনা"
+                    : "নতুন ক্যাটাগরি তৈরি"}
                 </h2>
+
                 <p className="mt-1 text-xs text-gray-500">
-                  Configure category information and visibility.
+                  ক্যাটাগরির তথ্য ও প্রদর্শনের সেটিংস নির্ধারণ করুন।
                 </p>
               </div>
 
               <button
                 onClick={() => setModalOpen(false)}
                 disabled={saving}
+                aria-label="বন্ধ করুন"
                 className="rounded-lg p-2 hover:bg-gray-100"
               >
                 <X className="h-5 w-5" />
@@ -601,11 +646,12 @@ function AdminCategories() {
             </div>
 
             <form onSubmit={saveCategory} className="space-y-5 p-5">
-              {/* Name */}
+              {/* নাম */}
               <div>
                 <label className="mb-1.5 block text-sm font-medium">
-                  Category Name (Bangla) *
+                  ক্যাটাগরির নাম (বাংলা) *
                 </label>
+
                 <input
                   required
                   value={form.name_bn}
@@ -617,49 +663,59 @@ function AdminCategories() {
                 />
               </div>
 
-              {/* Slug */}
+              {/* স্লাগ */}
               <div>
                 <label className="mb-1.5 block text-sm font-medium">
-                  Category Slug *
+                  ক্যাটাগরি স্লাগ *
                 </label>
+
                 <input
                   required
                   value={form.slug}
                   onChange={(e) =>
                     updateField(
                       "slug",
-                      e.target.value.toLowerCase().replace(/\s+/g, "-")
+                      e.target.value
+                        .toLowerCase()
+                        .replace(/\s+/g, "-")
                     )
                   }
                   placeholder="smartphones"
                   className="w-full rounded-lg border px-3 py-2.5 text-sm"
                 />
+
                 <p className="mt-1 text-xs text-gray-400">
-                  Use lowercase English letters, numbers and hyphens.
+                  ছোট হাতের ইংরেজি অক্ষর, সংখ্যা ও হাইফেন ব্যবহার করুন।
+                  যেমন: smartphones
                 </p>
               </div>
 
-              {/* Icon */}
+              {/* আইকন */}
               <div>
                 <label className="mb-1.5 block text-sm font-medium">
-                  Category Icon
+                  ক্যাটাগরি আইকন
                 </label>
+
                 <input
                   value={form.icon}
-                  onChange={(e) => updateField("icon", e.target.value)}
-                  placeholder="📱 or Smartphone"
+                  onChange={(e) =>
+                    updateField("icon", e.target.value)
+                  }
+                  placeholder="📱 অথবা Smartphone"
                   className="w-full rounded-lg border px-3 py-2.5 text-sm"
                 />
+
                 <p className="mt-1 text-xs text-gray-400">
-                  You can enter an emoji or an icon identifier.
+                  ইমোজি অথবা আইকনের নাম লিখতে পারেন।
                 </p>
               </div>
 
-              {/* Image */}
+              {/* ছবি */}
               <div>
                 <label className="mb-1.5 block text-sm font-medium">
-                  Category Image URL
+                  ক্যাটাগরির ছবির URL
                 </label>
+
                 <input
                   type="url"
                   value={form.image_url}
@@ -673,20 +729,24 @@ function AdminCategories() {
                 {form.image_url && (
                   <img
                     src={form.image_url}
-                    alt="Category preview"
+                    alt="ক্যাটাগরির ছবির প্রিভিউ"
                     className="mt-3 h-24 w-24 rounded-lg border object-cover"
                     onError={(e) => {
                       e.currentTarget.style.display = "none";
+                    }}
+                    onLoad={(e) => {
+                      e.currentTarget.style.display = "block";
                     }}
                   />
                 )}
               </div>
 
-              {/* Display order */}
+              {/* প্রদর্শন ক্রম */}
               <div>
                 <label className="mb-1.5 block text-sm font-medium">
-                  Display Order
+                  প্রদর্শন ক্রম
                 </label>
+
                 <input
                   type="number"
                   min="0"
@@ -697,12 +757,13 @@ function AdminCategories() {
                   }
                   className="w-full rounded-lg border px-3 py-2.5 text-sm"
                 />
+
                 <p className="mt-1 text-xs text-gray-400">
-                  Lower numbers appear first.
+                  কম সংখ্যার ক্যাটাগরি আগে দেখানো হবে।
                 </p>
               </div>
 
-              {/* Visibility */}
+              {/* সক্রিয় অবস্থা */}
               <label className="flex cursor-pointer items-center gap-3 rounded-lg border p-4">
                 <input
                   type="checkbox"
@@ -712,17 +773,19 @@ function AdminCategories() {
                   }
                   className="h-4 w-4 accent-primary"
                 />
+
                 <span>
                   <span className="block text-sm font-medium">
-                    Active Category
+                    ক্যাটাগরি সক্রিয় রাখুন
                   </span>
+
                   <span className="mt-1 block text-xs text-gray-500">
-                    Display this category on the public store.
+                    সক্রিয় থাকলে ওয়েবসাইটের পণ্য তালিকায় এই ক্যাটাগরি দেখানো হবে।
                   </span>
                 </span>
               </label>
 
-              {/* Actions */}
+              {/* বাটন */}
               <div className="flex justify-end gap-3 border-t pt-5">
                 <button
                   type="button"
@@ -730,7 +793,7 @@ function AdminCategories() {
                   disabled={saving}
                   className="rounded-lg border px-5 py-2.5 text-sm font-medium hover:bg-gray-50"
                 >
-                  Cancel
+                  বাতিল
                 </button>
 
                 <button
@@ -743,7 +806,10 @@ function AdminCategories() {
                   ) : (
                     <Save className="h-4 w-4" />
                   )}
-                  {editingCategory ? "Save Changes" : "Create Category"}
+
+                  {editingCategory
+                    ? "পরিবর্তন সংরক্ষণ"
+                    : "ক্যাটাগরি তৈরি করুন"}
                 </button>
               </div>
             </form>
