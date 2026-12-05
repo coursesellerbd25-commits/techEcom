@@ -64,11 +64,11 @@ const EMPTY_DATA: DashboardData = {
 };
 
 const ORDER_STATUS: Record<string, string> = {
-  pending: "পেন্ডিং",
-  confirmed: "কনফার্মড",
-  processing: "প্রসেসিং",
-  shipped: "শিপড",
-  delivered: "ডেলিভারড",
+  pending: "অপেক্ষমাণ",
+  confirmed: "নিশ্চিত",
+  processing: "প্রক্রিয়াধীন",
+  shipped: "পাঠানো হয়েছে",
+  delivered: "ডেলিভারি সম্পন্ন",
   cancelled: "বাতিল",
 };
 
@@ -82,15 +82,19 @@ const STATUS_STYLE: Record<string, string> = {
 };
 
 function formatCurrency(value: number) {
-  return new Intl.NumberFormat("en-BD", {
+  return new Intl.NumberFormat("bn-BD", {
     style: "currency",
     currency: "BDT",
     maximumFractionDigits: 0,
-  }).format(value);
+  }).format(value || 0);
+}
+
+function formatNumber(value: number) {
+  return value.toLocaleString("bn-BD");
 }
 
 function formatDate(value: string) {
-  return new Date(value).toLocaleDateString("en-BD", {
+  return new Date(value).toLocaleDateString("bn-BD", {
     day: "numeric",
     month: "short",
     year: "numeric",
@@ -147,6 +151,7 @@ function AdminDashboard() {
 
       setData({
         totalOrders: orders.length,
+
         totalRevenue: orders
           .filter((order) => order.status === "delivered")
           .reduce((sum, order) => sum + Number(order.total), 0),
@@ -201,7 +206,7 @@ function AdminDashboard() {
   const stats = [
     {
       title: "মোট অর্ডার",
-      value: data.totalOrders.toLocaleString("en-BD"),
+      value: formatNumber(data.totalOrders),
       icon: ShoppingBag,
       color: "text-blue-600",
       bg: "bg-blue-50",
@@ -215,14 +220,14 @@ function AdminDashboard() {
     },
     {
       title: "মোট পণ্য",
-      value: data.totalProducts.toLocaleString("en-BD"),
+      value: formatNumber(data.totalProducts),
       icon: Package,
       color: "text-purple-600",
       bg: "bg-purple-50",
     },
     {
-      title: "পেন্ডিং অর্ডার",
-      value: data.pendingOrders.toLocaleString("en-BD"),
+      title: "অপেক্ষমাণ অর্ডার",
+      value: formatNumber(data.pendingOrders),
       icon: Clock,
       color: "text-amber-600",
       bg: "bg-amber-50",
@@ -231,25 +236,25 @@ function AdminDashboard() {
 
   const orderStatuses = [
     {
-      title: "পেন্ডিং",
+      title: "অপেক্ষমাণ",
       value: data.pendingOrders,
       icon: Clock,
       color: "text-amber-600",
     },
     {
-      title: "প্রসেসিং",
+      title: "প্রক্রিয়াধীন",
       value: data.processingOrders,
       icon: RefreshCw,
       color: "text-blue-600",
     },
     {
-      title: "শিপড",
+      title: "পাঠানো হয়েছে",
       value: data.shippedOrders,
       icon: Truck,
       color: "text-cyan-600",
     },
     {
-      title: "ডেলিভারড",
+      title: "ডেলিভারি সম্পন্ন",
       value: data.deliveredOrders,
       icon: CheckCircle2,
       color: "text-green-600",
@@ -299,27 +304,28 @@ function AdminDashboard() {
 
   return (
     <div className="min-h-screen bg-gray-50 p-4 sm:p-6 lg:p-8">
-      {/* Page heading */}
+      {/* পেজের শিরোনাম */}
       <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-[#003135]">
             ড্যাশবোর্ড
           </h1>
           <p className="mt-1 text-sm text-gray-500">
-            আপনার স্টোরের সার্বিক অবস্থা এখানে দেখুন।
+            আপনার স্টোরের সার্বিক অবস্থা ও কার্যক্রমের সংক্ষিপ্ত বিবরণ।
           </p>
         </div>
 
         <button
           onClick={() => void loadDashboard()}
-          className="flex items-center gap-2 rounded-lg border bg-white px-4 py-2 text-sm font-medium hover:bg-gray-50"
+          disabled={loading}
+          className="flex items-center gap-2 rounded-lg border bg-white px-4 py-2 text-sm font-medium hover:bg-gray-50 disabled:opacity-50"
         >
           <RefreshCw className="h-4 w-4" />
-          রিফ্রেশ
+          রিফ্রেশ করুন
         </button>
       </div>
 
-      {/* Statistics */}
+      {/* পরিসংখ্যান */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {stats.map((stat) => (
           <div
@@ -340,7 +346,7 @@ function AdminDashboard() {
         ))}
       </div>
 
-      {/* Order status */}
+      {/* অর্ডারের অবস্থা */}
       <section className="mt-7 rounded-xl border bg-white p-5 shadow-sm">
         <h2 className="text-lg font-semibold text-[#003135]">
           অর্ডারের অবস্থা
@@ -353,7 +359,7 @@ function AdminDashboard() {
               <div>
                 <p className="text-sm text-gray-500">{item.title}</p>
                 <p className="text-xl font-bold text-[#003135]">
-                  {item.value.toLocaleString("en-BD")}
+                  {formatNumber(item.value)}
                 </p>
               </div>
             </div>
@@ -361,7 +367,7 @@ function AdminDashboard() {
         </div>
       </section>
 
-      {/* Recent orders */}
+      {/* সাম্প্রতিক অর্ডার */}
       <section className="mt-7 rounded-xl border bg-white shadow-sm">
         <div className="flex items-center justify-between border-b p-5">
           <div>
@@ -369,7 +375,7 @@ function AdminDashboard() {
               সাম্প্রতিক অর্ডার
             </h2>
             <p className="mt-1 text-xs text-gray-500">
-              সর্বশেষ ৬টি অর্ডার
+              সর্বশেষ ৬টি অর্ডারের তালিকা
             </p>
           </div>
 
@@ -377,7 +383,7 @@ function AdminDashboard() {
             to="/admin/orders"
             className="flex items-center gap-1 text-sm font-medium text-primary hover:underline"
           >
-            সব অর্ডার
+            সব অর্ডার দেখুন
             <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
@@ -391,11 +397,11 @@ function AdminDashboard() {
             <table className="w-full min-w-[650px] text-left text-sm">
               <thead className="bg-gray-50 text-gray-500">
                 <tr>
-                  <th className="px-5 py-3 font-medium">অর্ডার আইডি</th>
+                  <th className="px-5 py-3 font-medium">অর্ডার নম্বর</th>
                   <th className="px-5 py-3 font-medium">গ্রাহক</th>
                   <th className="px-5 py-3 font-medium">তারিখ</th>
-                  <th className="px-5 py-3 font-medium">পরিমাণ</th>
-                  <th className="px-5 py-3 font-medium">স্ট্যাটাস</th>
+                  <th className="px-5 py-3 font-medium">অর্ডারের পরিমাণ</th>
+                  <th className="px-5 py-3 font-medium">অবস্থা</th>
                 </tr>
               </thead>
 
@@ -432,7 +438,7 @@ function AdminDashboard() {
         )}
       </section>
 
-      {/* Low stock products */}
+      {/* কম স্টকের পণ্য */}
       <section className="mt-7 rounded-xl border bg-white shadow-sm">
         <div className="flex items-center justify-between border-b p-5">
           <div className="flex items-center gap-2">
@@ -446,7 +452,7 @@ function AdminDashboard() {
             to="/admin/inventory"
             className="flex items-center gap-1 text-sm font-medium text-primary hover:underline"
           >
-            ইনভেন্টরি
+            ইনভেন্টরি দেখুন
             <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
@@ -467,12 +473,13 @@ function AdminDashboard() {
                     {product.name_bn}
                   </p>
                   <p className="mt-1 text-xs text-gray-500">
-                    স্টক সীমা: {product.low_stock_threshold}
+                    ন্যূনতম স্টক সীমা:{" "}
+                    {formatNumber(product.low_stock_threshold)}
                   </p>
                 </div>
 
                 <span className="shrink-0 rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-700">
-                  {product.stock_qty} টি বাকি
+                  {formatNumber(product.stock_qty)} টি অবশিষ্ট
                 </span>
               </div>
             ))}

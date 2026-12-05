@@ -1,6 +1,7 @@
 
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import type { ReactNode } from "react";
 import {
   Search,
   Users,
@@ -14,7 +15,6 @@ import {
   MapPin,
   CalendarDays,
   UserRound,
-  ChevronRight,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -59,18 +59,38 @@ type Customer = {
 };
 
 const money = (amount: number) =>
-  new Intl.NumberFormat("en-BD", {
+  new Intl.NumberFormat("bn-BD", {
     style: "currency",
     currency: "BDT",
     maximumFractionDigits: 0,
   }).format(amount || 0);
 
+const number = (value: number) =>
+  value.toLocaleString("bn-BD");
+
 const date = (value: string) =>
-  new Date(value).toLocaleDateString("en-GB", {
+  new Date(value).toLocaleDateString("bn-BD", {
     day: "2-digit",
     month: "short",
     year: "numeric",
   });
+
+const orderStatusLabels: Record<string, string> = {
+  pending: "অপেক্ষমাণ",
+  confirmed: "নিশ্চিত",
+  processing: "প্রক্রিয়াধীন",
+  shipped: "পাঠানো হয়েছে",
+  delivered: "ডেলিভারি সম্পন্ন",
+  cancelled: "বাতিল",
+};
+
+const paymentStatusLabels: Record<string, string> = {
+  pending: "অপেক্ষমাণ",
+  paid: "পরিশোধিত",
+  failed: "ব্যর্থ",
+  refunded: "ফেরত দেওয়া হয়েছে",
+  awaiting_verification: "যাচাইয়ের অপেক্ষায়",
+};
 
 const statusStyle = (status: string) => {
   const styles: Record<string, string> = {
@@ -98,7 +118,7 @@ function buildCustomers(
   profiles.forEach((profile) => {
     customers.set(`user:${profile.id}`, {
       id: profile.id,
-      name: profile.full_name || "Unnamed customer",
+      name: profile.full_name || "নাম দেওয়া হয়নি",
       email: profile.email,
       phone: profile.phone,
       joinedAt: profile.created_at,
@@ -125,7 +145,7 @@ function buildCustomers(
     if (!customer) {
       customer = {
         id: key,
-        name: order.customer_name || "Guest customer",
+        name: order.customer_name || "অতিথি গ্রাহক",
         email: order.customer_email,
         phone: order.customer_phone,
         joinedAt: order.created_at,
@@ -138,7 +158,7 @@ function buildCustomers(
 
     customer.orders.push(order);
 
-    // Cancelled orders are excluded from customer spending.
+    // বাতিল হওয়া অর্ডার মোট খরচের হিসাবে অন্তর্ভুক্ত হবে না।
     if (order.status !== "cancelled") {
       customer.totalSpent += Number(order.total) || 0;
     }
@@ -215,7 +235,9 @@ function CustomersPage() {
     } catch (err) {
       console.error("Failed to load customers:", err);
       setError(
-        err instanceof Error ? err.message : "Could not load customers."
+        err instanceof Error
+          ? err.message
+          : "গ্রাহকদের তথ্য লোড করা যায়নি।"
       );
     } finally {
       setLoading(false);
@@ -263,9 +285,11 @@ function CustomersPage() {
     <div className="space-y-6 pb-10">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Customers</h1>
+          <h1 className="text-2xl font-bold text-gray-900">
+            গ্রাহক ব্যবস্থাপনা
+          </h1>
           <p className="mt-1 text-sm text-gray-500">
-            Manage registered customers and guest buyers.
+            নিবন্ধিত গ্রাহক এবং অতিথি ক্রেতাদের তথ্য ও অর্ডার পরিচালনা করুন।
           </p>
         </div>
 
@@ -275,28 +299,28 @@ function CustomersPage() {
           className="inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
         >
           <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
-          Refresh
+          আবার লোড করুন
         </button>
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
-          title="Total Customers"
-          value={stats.total.toLocaleString()}
+          title="মোট গ্রাহক"
+          value={number(stats.total)}
           icon={<Users size={20} />}
         />
         <StatCard
-          title="Registered"
-          value={stats.registered.toLocaleString()}
+          title="নিবন্ধিত গ্রাহক"
+          value={number(stats.registered)}
           icon={<UserRound size={20} />}
         />
         <StatCard
-          title="Customers With Orders"
-          value={stats.buyers.toLocaleString()}
+          title="অর্ডার করেছেন"
+          value={number(stats.buyers)}
           icon={<ShoppingBag size={20} />}
         />
         <StatCard
-          title="Customer Spending"
+          title="গ্রাহকদের মোট খরচ"
           value={money(stats.revenue)}
           icon={<Wallet size={20} />}
         />
@@ -312,17 +336,17 @@ function CustomersPage() {
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search name, email, phone or order..."
+              placeholder="নাম, ইমেইল, ফোন বা অর্ডার নম্বর দিয়ে খুঁজুন..."
               className="w-full rounded-xl border border-gray-200 py-2.5 pl-10 pr-4 text-sm outline-none focus:border-gray-400"
             />
           </div>
 
           <div className="flex flex-wrap gap-2">
             {[
-              ["all", "All"],
-              ["registered", "Registered"],
-              ["guest", "Guest"],
-              ["buyers", "With Orders"],
+              ["all", "সব গ্রাহক"],
+              ["registered", "নিবন্ধিত"],
+              ["guest", "অতিথি ক্রেতা"],
+              ["buyers", "অর্ডার করেছেন"],
             ].map(([value, label]) => (
               <button
                 key={value}
@@ -341,13 +365,13 @@ function CustomersPage() {
 
         {error && (
           <div className="m-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-            <p className="font-semibold">Could not load customers</p>
+            <p className="font-semibold">গ্রাহকদের তথ্য লোড করা যায়নি</p>
             <p className="mt-1">{error}</p>
             <button
               onClick={fetchCustomers}
               className="mt-3 font-semibold underline"
             >
-              Try again
+              আবার চেষ্টা করুন
             </button>
           </div>
         )}
@@ -359,24 +383,28 @@ function CustomersPage() {
         ) : !error && filteredCustomers.length === 0 ? (
           <div className="px-4 py-16 text-center">
             <Users className="mx-auto mb-3 text-gray-300" size={36} />
-            <p className="font-medium text-gray-700">No customers found</p>
+            <p className="font-medium text-gray-700">
+              কোনো গ্রাহক পাওয়া যায়নি
+            </p>
             <p className="mt-1 text-sm text-gray-400">
-              Try changing your search or filter.
+              সার্চের শব্দ অথবা ফিল্টার পরিবর্তন করে দেখুন।
             </p>
           </div>
         ) : !error ? (
           <>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[850px] text-left">
-                <thead className="bg-gray-50 text-xs uppercase tracking-wide text-gray-500">
+                <thead className="bg-gray-50 text-xs tracking-wide text-gray-500">
                   <tr>
-                    <th className="px-5 py-4 font-semibold">Customer</th>
-                    <th className="px-5 py-4 font-semibold">Contact</th>
-                    <th className="px-5 py-4 font-semibold">Type</th>
-                    <th className="px-5 py-4 font-semibold">Orders</th>
-                    <th className="px-5 py-4 font-semibold">Total Spending</th>
-                    <th className="px-5 py-4 font-semibold">Joined</th>
-                    <th className="px-5 py-4 text-right font-semibold">Action</th>
+                    <th className="px-5 py-4 font-semibold">গ্রাহক</th>
+                    <th className="px-5 py-4 font-semibold">যোগাযোগ</th>
+                    <th className="px-5 py-4 font-semibold">ধরন</th>
+                    <th className="px-5 py-4 font-semibold">অর্ডার</th>
+                    <th className="px-5 py-4 font-semibold">মোট খরচ</th>
+                    <th className="px-5 py-4 font-semibold">যোগদানের তারিখ</th>
+                    <th className="px-5 py-4 text-right font-semibold">
+                      কার্যক্রম
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
@@ -396,8 +424,8 @@ function CustomersPage() {
                             </p>
                             <p className="text-xs text-gray-400">
                               {customer.isRegistered
-                                ? "Account customer"
-                                : "Guest buyer"}
+                                ? "অ্যাকাউন্টধারী গ্রাহক"
+                                : "অতিথি ক্রেতা"}
                             </p>
                           </div>
                         </div>
@@ -407,7 +435,7 @@ function CustomersPage() {
                           {customer.phone || "—"}
                         </p>
                         <p className="mt-1 text-xs text-gray-400">
-                          {customer.email || "No email"}
+                          {customer.email || "ইমেইল দেওয়া হয়নি"}
                         </p>
                       </td>
                       <td className="px-5 py-4">
@@ -418,11 +446,11 @@ function CustomersPage() {
                               : "bg-gray-100 text-gray-600"
                           }`}
                         >
-                          {customer.isRegistered ? "Registered" : "Guest"}
+                          {customer.isRegistered ? "নিবন্ধিত" : "অতিথি"}
                         </span>
                       </td>
                       <td className="px-5 py-4 text-sm font-medium text-gray-700">
-                        {customer.orders.length}
+                        {number(customer.orders.length)}
                       </td>
                       <td className="px-5 py-4 text-sm font-semibold text-gray-900">
                         {money(customer.totalSpent)}
@@ -436,7 +464,7 @@ function CustomersPage() {
                           className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-100"
                         >
                           <Eye size={14} />
-                          Details
+                          বিস্তারিত
                         </button>
                       </td>
                     </tr>
@@ -446,7 +474,8 @@ function CustomersPage() {
             </div>
 
             <div className="border-t border-gray-100 px-5 py-4 text-sm text-gray-500">
-              Showing {filteredCustomers.length} of {customers.length} customers
+              মোট {number(customers.length)} জন গ্রাহকের মধ্যে{" "}
+              {number(filteredCustomers.length)} জন দেখানো হচ্ছে
             </div>
           </>
         ) : null}
@@ -469,7 +498,7 @@ function StatCard({
 }: {
   title: string;
   value: string;
-  icon: React.ReactNode;
+  icon: ReactNode;
 }) {
   return (
     <div className="rounded-2xl border border-gray-200 bg-white p-5">
@@ -496,7 +525,7 @@ function CustomerDrawer({
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/40">
       <button
-        aria-label="Close customer details"
+        aria-label="গ্রাহকের বিস্তারিত বন্ধ করুন"
         onClick={onClose}
         className="absolute inset-0 cursor-default"
       />
@@ -505,12 +534,15 @@ function CustomerDrawer({
         <div className="flex items-center justify-between border-b border-gray-100 px-6 py-5">
           <div>
             <h2 className="text-lg font-bold text-gray-900">
-              Customer Details
+              গ্রাহকের বিস্তারিত
             </h2>
-            <p className="text-sm text-gray-500">Customer profile and orders</p>
+            <p className="text-sm text-gray-500">
+              গ্রাহকের প্রোফাইল ও অর্ডারের তথ্য
+            </p>
           </div>
           <button
             onClick={onClose}
+            aria-label="বন্ধ করুন"
             className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"
           >
             <X size={20} />
@@ -534,21 +566,21 @@ function CustomerDrawer({
                 }`}
               >
                 {customer.isRegistered
-                  ? "Registered customer"
-                  : "Guest customer"}
+                  ? "নিবন্ধিত গ্রাহক"
+                  : "অতিথি গ্রাহক"}
               </span>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div className="rounded-xl bg-gray-50 p-4">
-              <p className="text-xs text-gray-500">Total Orders</p>
+              <p className="text-xs text-gray-500">মোট অর্ডার</p>
               <p className="mt-1 text-xl font-bold text-gray-900">
-                {customer.orders.length}
+                {number(customer.orders.length)}
               </p>
             </div>
             <div className="rounded-xl bg-gray-50 p-4">
-              <p className="text-xs text-gray-500">Total Spending</p>
+              <p className="text-xs text-gray-500">মোট খরচ</p>
               <p className="mt-1 text-xl font-bold text-gray-900">
                 {money(customer.totalSpent)}
               </p>
@@ -557,22 +589,22 @@ function CustomerDrawer({
 
           <section>
             <h4 className="mb-3 font-semibold text-gray-900">
-              Contact Information
+              যোগাযোগের তথ্য
             </h4>
             <div className="space-y-3 rounded-xl border border-gray-100 p-4">
               <InfoRow
                 icon={<Phone size={16} />}
-                label="Phone"
-                value={customer.phone || "Not provided"}
+                label="ফোন নম্বর"
+                value={customer.phone || "দেওয়া হয়নি"}
               />
               <InfoRow
                 icon={<Mail size={16} />}
-                label="Email"
-                value={customer.email || "Not provided"}
+                label="ইমেইল"
+                value={customer.email || "দেওয়া হয়নি"}
               />
               <InfoRow
                 icon={<CalendarDays size={16} />}
-                label="Customer since"
+                label="যোগদানের তারিখ"
                 value={date(customer.joinedAt)}
               />
             </div>
@@ -581,7 +613,7 @@ function CustomerDrawer({
           {latestOrder && (
             <section>
               <h4 className="mb-3 font-semibold text-gray-900">
-                Latest Delivery Address
+                সর্বশেষ ডেলিভারির ঠিকানা
               </h4>
               <div className="flex gap-3 rounded-xl border border-gray-100 p-4">
                 <MapPin size={17} className="mt-0.5 shrink-0 text-gray-400" />
@@ -599,9 +631,9 @@ function CustomerDrawer({
 
           <section>
             <div className="mb-3 flex items-center justify-between">
-              <h4 className="font-semibold text-gray-900">Order History</h4>
+              <h4 className="font-semibold text-gray-900">অর্ডারের ইতিহাস</h4>
               <span className="text-xs text-gray-400">
-                {customer.orders.length} orders
+                {number(customer.orders.length)}টি অর্ডার
               </span>
             </div>
 
@@ -611,7 +643,9 @@ function CustomerDrawer({
                   className="mx-auto mb-2 text-gray-300"
                   size={28}
                 />
-                <p className="text-sm text-gray-500">No orders yet</p>
+                <p className="text-sm text-gray-500">
+                  এখনো কোনো অর্ডার নেই
+                </p>
               </div>
             ) : (
               <div className="space-y-3">
@@ -623,7 +657,7 @@ function CustomerDrawer({
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <p className="font-semibold text-gray-900">
-                          #{order.order_number}
+                          অর্ডার #{order.order_number}
                         </p>
                         <p className="mt-1 text-xs text-gray-400">
                           {date(order.created_at)}
@@ -635,18 +669,20 @@ function CustomerDrawer({
                     </div>
                     <div className="mt-3 flex flex-wrap gap-2">
                       <span
-                        className={`rounded-full px-2.5 py-1 text-xs font-medium capitalize ${statusStyle(
+                        className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusStyle(
                           order.status
                         )}`}
                       >
-                        {order.status}
+                        {orderStatusLabels[order.status] || order.status}
                       </span>
                       <span
                         className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusStyle(
                           order.payment_status
                         )}`}
                       >
-                        Payment: {order.payment_status.replaceAll("_", " ")}
+                        পেমেন্ট:{" "}
+                        {paymentStatusLabels[order.payment_status] ||
+                          order.payment_status.replaceAll("_", " ")}
                       </span>
                     </div>
                   </div>
@@ -661,7 +697,7 @@ function CustomerDrawer({
             onClick={onClose}
             className="w-full rounded-xl bg-gray-900 px-4 py-3 text-sm font-semibold text-white hover:bg-gray-800"
           >
-            Close Details
+            বন্ধ করুন
           </button>
         </div>
       </aside>
@@ -674,7 +710,7 @@ function InfoRow({
   label,
   value,
 }: {
-  icon: React.ReactNode;
+  icon: ReactNode;
   label: string;
   value: string;
 }) {
