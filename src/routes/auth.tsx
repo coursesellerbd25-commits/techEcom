@@ -3,7 +3,6 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { lovable } from "@/integrations/lovable";
 import { AnnouncementBar } from "@/components/store/AnnouncementBar";
 import { Header } from "@/components/store/Header";
 import { Footer } from "@/components/store/Footer";
@@ -89,17 +88,24 @@ function AuthPage() {
     }
   }
 
-  async function social(provider: "google" | "lovable") {
-    try {
-      sessionStorage.setItem("techno_auth_redirect", dest);
-      const result = await lovable.auth.signInWithOAuth(provider, {
-        redirect_uri: window.location.origin,
-      });
-      if (result.error) toast.error("সাইন-ইন করা যায়নি: " + result.error.message);
-    } catch {
-      toast.error("সাইন-ইন করা যায়নি, আবার চেষ্টা করুন।");
+  async function social() {
+  try {
+    sessionStorage.setItem("techno_auth_redirect", dest);
+
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: window.location.origin,
+      },
+    });
+
+    if (error) {
+      toast.error("Google দিয়ে সাইন-ইন করা যায়নি: " + error.message);
     }
+  } catch {
+    toast.error("Google দিয়ে সাইন-ইন করা যায়নি, আবার চেষ্টা করুন।");
   }
+}
 
   if (awaitingConfirm) {
     return (
@@ -180,21 +186,14 @@ function AuthPage() {
           </div>
 
           <div className="grid gap-2">
-            <button
-              type="button"
-              onClick={() => social("google")}
-              className="rounded-md border px-4 py-2.5 text-sm font-medium hover:bg-accent"
-            >
-              Google দিয়ে চালিয়ে যান
-            </button>
-            <button
-              type="button"
-              onClick={() => social("lovable")}
-              className="rounded-md border px-4 py-2.5 text-sm font-medium hover:bg-accent"
-            >
-              Lovable দিয়ে চালিয়ে যান
-            </button>
-          </div>
+  <button
+    type="button"
+    onClick={social}
+    className="rounded-md border px-4 py-2.5 text-sm font-medium hover:bg-accent"
+  >
+    Google দিয়ে চালিয়ে যান
+  </button>
+</div>
         </div>
       </main>
       <Footer />
